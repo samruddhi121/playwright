@@ -424,4 +424,208 @@ class TraineePage:
                 exact=False
             ).first
         ).to_be_visible(timeout=10000)
-        
+    def click_add_trainee_from_trainee_list(self) -> None:
+    # Open Trainee Details
+        trainee_details = self.page.get_by_role(
+        "link",
+        name=" Trainee Details "
+    )
+
+        trainee_details.click()
+
+    # Open Trainees
+        trainees_link = self.page.get_by_role(
+        "link",
+        name=" Trainees"
+    )
+
+        trainees_link.click()
+
+    # Click Add Trainee button on Trainee List
+        add_trainee_button = self.page.get_by_role(
+        "link",
+        name=" Add Trainee"
+    )
+
+        expect(
+            add_trainee_button
+    ).to_be_visible(timeout=10000)
+
+        add_trainee_button.click()
+
+    # Wait for registration form
+        expect(
+                self.page.get_by_role(
+            "textbox",
+            name="First Name *"
+        )
+    ).to_be_visible(timeout=10000)   
+    
+        # ============================================================
+    # TYPE 3 - BULK TRAINEE UPLOAD
+    # ============================================================
+
+    def open_upload_trainee(self) -> None:
+        """Open Upload Trainee popup from Trainee List."""
+
+        upload_button = self.page.get_by_role(
+            "link",
+            name=" Upload Trainee"
+        )
+
+        expect(
+            upload_button
+        ).to_be_visible(timeout=10000)
+
+        upload_button.click()
+
+    # ============================================================
+    # DOWNLOAD EXCEL TEMPLATE
+    # ============================================================
+
+    def download_upload_template(
+        self,
+        trainee_count: int = 2
+    ) -> str:
+        """
+        Enter trainee count, select trainer
+        and download the Excel template.
+        """
+
+        # Enter number of trainees
+        count_box = self.page.get_by_role(
+            "textbox",
+            name="Enter number of trainees"
+        )
+
+        expect(
+            count_box
+        ).to_be_visible(timeout=10000)
+
+        count_box.fill(
+            str(trainee_count)
+        )
+
+        # Select trainer
+        trainer_dropdown = self.page.get_by_role(
+            "combobox",
+            name="Aniket Garg"
+        )
+
+        trainer_dropdown.click()
+
+        self.page.get_by_role(
+            "treeitem",
+            name="Gajendra Pardhi (Self)",
+            exact=True
+        ).click()
+
+        # Download template
+        with self.page.expect_download() as download_info:
+
+            self.page.locator(
+                "#DownloadTemplateContentId"
+            ).get_by_role(
+                "button",
+                name="Download Template"
+            ).click()
+
+        download = download_info.value
+
+        template_path = download.path()
+
+        if template_path is None:
+            raise RuntimeError(
+                "Excel template download path was not created."
+            )
+
+        return str(template_path)
+
+    # ============================================================
+    # PREPARE EXCEL FILE
+    # ============================================================
+
+    def prepare_bulk_trainee_excel(
+        self,
+        template_path: str,
+        output_path: str
+    ) -> str:
+        """
+        Fill the downloaded Excel template
+        using the Excel utility.
+        """
+
+        from utils.trainee_excel import prepare_trainee_excel
+
+        prepare_trainee_excel(
+            template_path,
+            output_path
+        )
+
+        return output_path
+
+    # ============================================================
+    # UPLOAD COMPLETED EXCEL
+    # ============================================================
+
+    def upload_trainee_excel(
+        self,
+        file_path: str
+    ) -> None:
+        """Upload completed trainee Excel file."""
+
+        file_input = self.page.locator(
+            'input[type="file"]'
+        )
+
+        file_input.set_input_files(
+            file_path
+        )
+
+        self.page.get_by_role(
+            "button",
+            name="Upload File"
+        ).click()
+
+    # ============================================================
+    # COMPLETE TYPE 3 BULK UPLOAD
+    # ============================================================
+
+    def add_trainee_using_excel(
+        self,
+        output_file_path: str,
+        trainee_count: int = 2
+    ) -> None:
+        """
+        Complete Type 3 trainee registration:
+
+        Trainee List
+        -> Upload Trainee
+        -> Enter count
+        -> Select trainer
+        -> Download template
+        -> Prepare Excel
+        -> Upload Excel
+        """
+
+        # Open Upload Trainee popup
+        self.open_upload_trainee()
+
+        # Download generated template
+        template_path = self.download_upload_template(
+            trainee_count
+        )
+
+        # Prepare Excel with trainee data
+        self.prepare_bulk_trainee_excel(
+            template_path,
+            output_file_path
+        )
+
+        # Upload completed Excel
+        self.upload_trainee_excel(
+            output_file_path
+        )
+
+        # Allow application to process upload
+        self.page.wait_for_timeout(3000)
