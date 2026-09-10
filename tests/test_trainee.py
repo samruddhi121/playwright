@@ -1,7 +1,13 @@
+from datetime import datetime
 from playwright.sync_api import Page, expect
 import os
 from pathlib import Path
 from openpyxl import load_workbook
+import random
+import string
+import uuid
+from datetime import date, timedelta
+
 
 
 def test_add_trainee_type_1(
@@ -9,7 +15,16 @@ def test_add_trainee_type_1(
     trainee_page
 ) -> None:
 
-    # Login first
+    # Generate unique trainee data for Type 1 test
+    run_id = ''.join(random.choices(string.ascii_letters, k=6))
+
+    first_name = f"JoiningCode{run_id}"
+    last_name = ''.join(random.choices(string.ascii_letters, k=7))
+    display_name = f"{first_name} {last_name}"
+
+    email = f"type1qa.{uuid.uuid4().hex[:8]}@yopmail.com"
+    mobile = "9" + str(random.randint(100000000, 999999999))
+
     trainee_page.login()
 
     # Open Joining Code and add trainee
@@ -18,20 +33,20 @@ def test_add_trainee_type_1(
     # Fill Type 1 trainee
     trainee_page.complete_type_1_trainee(
         title="Miss",
-        first_name="malika",
-        last_name="jha",
-        display_name="malika",
+        first_name=first_name,
+        last_name=last_name,
+        display_name=display_name,
         gender="Female",
         weight="67",
         height="145",
         specialization="Cricket-Right Hand Batsman & Wicketkeeper",
-        email="malikajha@yopmail.com",
-        mobile="4856767766"
+        email=email,
+        mobile=mobile
     )
 
     # Verify trainee was actually created
-    trainee_page.search_trainee("malika")
-    trainee_page.expect_trainee_exists("malika")
+    trainee_page.search_trainee(display_name)
+    trainee_page.expect_trainee_exists(display_name)
 
 
 def test_add_trainee_from_trainee_list(
@@ -39,179 +54,304 @@ def test_add_trainee_from_trainee_list(
     trainee_page
 ) -> None:
 
+    # Generate unique trainee data for Trainee List test
+    run_id = ''.join(random.choices(string.ascii_letters, k=6))
+
+    first_name = f"AddTrainee{run_id}"
+    last_name = ''.join(random.choices(string.ascii_letters, k=7))
+    display_name = f"{first_name} {last_name}"
+
+    email = f"listqa.{uuid.uuid4().hex[:8]}@yopmail.com"
+    mobile = "9" + str(random.randint(100000000, 999999999))
+
     trainee_page.login()
 
     # Open Add Trainee from Trainee List
     trainee_page.click_add_trainee_from_trainee_list()
 
-    # Fill the same Type 1 trainee form
+    # Fill Type 1 trainee form
     trainee_page.complete_type_1_trainee(
         title="Miss",
-        first_name="mihika",
-        last_name="kale",
-        display_name="mihika",
+        first_name=first_name,
+        last_name=last_name,
+        display_name=display_name,
         gender="Female",
         weight="80",
         height="180",
         specialization="Cricket-Right Hand Leg Spinner",
-        email="mihikakale@yopmail.com",
-        mobile="2837373737"
+        email=email,
+        mobile=mobile
     )
 
+    # Verify trainee was actually created
+    trainee_page.search_trainee(display_name)
+    trainee_page.expect_trainee_exists(display_name)
 
-def test_add_trainee_type_3_bulk_upload(page: Page):
 
-    page.goto("http://dbtm-stage-admin.coditech.co.in/")
+def test_add_trainee_type_3_bulk_upload(page: Page, pytestconfig):
+        number_of_trainees = int(pytestconfig.getoption("--trainee-count"))
+        
+        page.goto("http://dbtm-stage-admin.coditech.co.in/")
 
-    page.get_by_role(
-        "textbox",
-        name="Email Address/Username *"
-    ).fill("gajendrapardhi18@yopmail.com")
+        page.get_by_role(
+            "textbox",
+            name="Email Address/Username *"
+        ).fill("tiaagrawal@yopmail.com")
 
-    page.get_by_role(
-        "textbox",
-        name="Password *"
-    ).fill("User@123")
+        page.get_by_role(
+            "textbox",
+            name="Password *"
+        ).fill("User@123")
 
-    page.get_by_role(
-        "button",
-        name="Log In "
-    ).click()
+        page.get_by_role(
+            "button",
+            name="Log In "
+        ).click()
 
-    page.get_by_role(
-        "link",
-        name=" Trainee Details "
-    ).click()
+        page.get_by_role(
+            "link",
+            name=" Trainee Details "
+        ).click()
 
-    page.get_by_role(
-        "link",
-        name=" Trainees"
-    ).click()
+        page.get_by_role(
+            "link",
+            name=" Trainees"
+        ).click()
 
-    page.get_by_role(
-        "link",
-        name=" Upload Trainee"
-    ).click()
-    page.wait_for_timeout(2000)
+        page.get_by_role(
+            "link",
+            name=" Upload Trainee"
+        ).click()
+        page.wait_for_timeout(2000)
 
-    print("\n--- VISIBLE BUTTONS ---")
-    for button in page.get_by_role("button").all():
-        if button.is_visible():
-            print("BUTTON:", repr(button.inner_text()))
+        print("\n--- VISIBLE BUTTONS ---")
+        for button in page.get_by_role("button").all():
+            if button.is_visible():
+                print("BUTTON:", repr(button.inner_text()))
 
-    print("\n--- VISIBLE LINKS ---")
-    for link in page.get_by_role("link").all():
-        if link.is_visible():
-            print("LINK:", repr(link.inner_text()))
+        print("\n--- VISIBLE LINKS ---")
+        for link in page.get_by_role("link").all():
+            if link.is_visible():
+                print("LINK:", repr(link.inner_text()))
 
-    page.get_by_role(
-        "button",
-        name=" Download Template"
-    ).click()
-
-    page.get_by_role(
-        "textbox",
-        name="Enter number of trainees"
-    ).click()
-
-    page.get_by_role(
-        "textbox",
-        name="Enter number of trainees"
-    ).fill("10")
-
-    page.get_by_role(
-        "combobox",
-        name="Aniket Garg"
-    ).click()
-
-    page.get_by_role(
-        "treeitem",
-        name="Gajendra Pardhi (Self)"
-    ).click()
-
-    with page.expect_download() as download_info:
-
-        page.locator(
-            "#DownloadTemplateContentId"
-        ).get_by_role(
+        page.get_by_role(
             "button",
             name=" Download Template"
         ).click()
 
-    download = download_info.value
+        page.get_by_role(
+            "textbox",
+            name="Enter number of trainees"
+        ).click()
 
-    downloaded_path = download.path()
+        page.get_by_role(
+        "textbox",
+        name="Enter number of trainees"
+    ).fill(str(number_of_trainees))
 
-    template_path = str(
-        Path(downloaded_path).with_suffix(".xlsx")
-    )
+        trainer_dropdown = page.locator(
+    "#select2-GeneralTrainerMasterId-container"
+)
 
-    os.rename(
-        downloaded_path,
-        template_path
-    )
+        expect(trainer_dropdown).to_be_visible(timeout=10000)
 
-    print(
-        f"\nDownloaded template: {template_path}"
-    )
+        trainer_dropdown.click()
 
-    workbook = load_workbook(template_path)
-    sheet = workbook.active
+        page.get_by_role(
+            "treeitem",
+            name="Tia Agrawal (Self)",
+            exact=True
+        ).click()
 
-        # fill data
-    trainees = [
-    ("Mr", "BulkTestNewOneKunal", "Mehta", "BulkTestNewOneKunal Mehta", "bulktestnewonekunal@yopmail.com", "9000000061", "Male", "2006-03-12", 174, 67),
-    ("Miss", "BulkTestNewOneAnanya", "Rao", "BulkTestNewOneAnanya Rao", "bulktestnewoneananya@yopmail.com", "9000000062", "Female", "2007-05-24", 160, 53),
-    ("Mr", "BulkTestNewOneRohit", "Singh", "BulkTestNewOneRohit Singh", "bulktestnewonerohit@yopmail.com", "9000000063", "Male", "2005-11-08", 179, 73),
-    ("Miss", "BulkTestNewOneKavya", "Nair", "BulkTestNewOneKavya Nair", "bulktestnewonekavya@yopmail.com", "9000000064", "Female", "2008-01-16", 159, 51),
-    ("Mr", "BulkTestNewOneManish", "Verma", "BulkTestNewOneManish Verma", "bulktestnewonemanish@yopmail.com", "9000000065", "Male", "2006-08-27", 176, 69),
-    ("Miss", "BulkTestNewOneIsha", "Shah", "BulkTestNewOneIsha Shah", "bulktestnewoneisha@yopmail.com", "9000000066", "Female", "2007-10-03", 163, 56),
-    ("Mr", "BulkTestNewOneNikhil", "Desai", "BulkTestNewOneNikhil Desai", "bulktestnewonenikhil@yopmail.com", "9000000067", "Male", "2005-06-21", 181, 76),
-    ("Miss", "BulkTestNewOneMeera", "Joshi", "BulkTestNewOneMeera Joshi", "bulktestnewonemeera@yopmail.com", "9000000068", "Female", "2008-04-11", 157, 49),
-    ("Mr", "BulkTestNewOneArjun", "Kapoor", "BulkTestNewOneArjun Kapoor", "bulktestnewonearjun@yopmail.com", "9000000069", "Male", "2006-12-17", 177, 71),
-    ("Miss", "BulkTestNewOneTanvi", "Mishra", "BulkTestNewOneTanvi Mishra", "bulktestnewonetanvi@yopmail.com", "9000000070", "Female", "2007-09-29", 161, 55),
-]
+        with page.expect_download() as download_info:
 
-    for i, trainee in enumerate(trainees, start=1):
-        row = i + 1
+            page.locator(
+                "#DownloadTemplateContentId"
+            ).get_by_role(
+                "button",
+                name=" Download Template"
+            ).click()
 
-        title, first_name, last_name, display_name, email, mobile, gender, dob, height, weight = trainee
+        download = download_info.value
 
-        sheet[f"B{row}"] = title
-        sheet[f"C{row}"] = first_name
-        sheet[f"E{row}"] = last_name
-        sheet[f"F{row}"] = display_name
-        sheet[f"G{row}"] = email
-        sheet[f"H{row}"] = "+91"
-        sheet[f"I{row}"] = mobile
-        sheet[f"J{row}"] = gender
-        sheet[f"K{row}"] = dob
-        sheet[f"L{row}"] = height
-        sheet[f"M{row}"] = weight
-        sheet[f"N{row}"] = "Cricket-Right Hand Leg Spinner"
-        sheet[f"P{row}"] = "Live Samruddhi Batch"
+        downloaded_path = download.path()
+
+        template_path = str(
+            Path(downloaded_path).with_suffix(".xlsx")
+        )
+
+        os.rename(
+            downloaded_path,
+            template_path
+        )
+
+        print(
+            f"\nDownloaded template: {template_path}"
+        )
+
+        workbook = load_workbook(template_path)
+        sheet = workbook.active
+        run_id = ''.join(random.choices(string.ascii_letters, k=6))
+        search_keyword = f"BulkQA{run_id}"
+
+        trainees = []
+
+        for i in range(number_of_trainees):
+
+            first_name = f"{search_keyword}Trainee"
+            last_name = ''.join(random.choices(string.ascii_letters, k=7))
+
+            display_name = f"{first_name} {last_name}"
+
+            email = f"{search_keyword.lower()}.{uuid.uuid4().hex[:8]}@yopmail.com"
+
+            mobile = "9" + str(random.randint(100000000, 999999999))
+
+            gender = "Male" if i % 2 == 0 else "Female"
+            title = "Mr" if gender == "Male" else "Miss"
+
+            dob = (date(2005, 1, 1) + timedelta(days=random.randint(0, 1200))).strftime("%Y-%m-%d")
+
+            height = random.randint(155, 185)
+            weight = random.randint(50, 80)
+
+            trainees.append(
+                (
+                    title,
+                    first_name,
+                    last_name,
+                    display_name,
+                    email,
+                    mobile,
+                    gender,
+                    dob,
+                    height,
+                    weight
+                )
+            )
+
+        print(f"\nSearch keyword for this upload: {search_keyword}")
+        print(f"Number of trainees generated: {number_of_trainees}")
+
+        for i, trainee in enumerate(trainees, start=1):
+                row = i + 1
+
+                title, first_name, last_name, display_name, email, mobile, gender, dob, height, weight = trainee
+
+                sheet[f"B{row}"] = title
+                sheet[f"C{row}"] = first_name
+                sheet[f"E{row}"] = last_name
+                sheet[f"F{row}"] = display_name
+                sheet[f"G{row}"] = email
+                sheet[f"H{row}"] = "+91"
+                sheet[f"I{row}"] = mobile
+                sheet[f"J{row}"] = gender
+                sheet[f"K{row}"] = dob
+                sheet[f"L{row}"] = height
+                sheet[f"M{row}"] = weight
+                sheet[f"N{row}"] = "Cricket-Right Hand Leg Spinner"
+                sheet[f"P{row}"] = "tia batch"
 
 
-    workbook.save(template_path)
+        workbook.save(template_path)
 
-    print("\nTrainee data added to Excel.")
-    print(f"Excel ready for upload: {template_path}")
+        print("\nTrainee data added to Excel.")
+        print(f"Excel ready for upload: {template_path}")
 
-    page.locator(
-        "#TraineeFile"
-    ).set_input_files(
-        template_path
-    )
+        page.locator(
+            "#TraineeFile"
+        ).set_input_files(
+            template_path
+        )
 
-    page.get_by_role(
-        "button",
-        name=" Upload File"
-    ).click()
+        page.get_by_role(
+            "button",
+            name=" Upload File"
+        ).click()
 
-    
-    page.wait_for_timeout(3000)
+        page.wait_for_timeout(3000)
 
-    page.screenshot(
-        path="bulk_upload_result.png",
-        full_page=True
-    )
+        print(
+    "\nUpload modal visible:",
+    page.locator("#TraineePopupId").is_visible()
+)
+        # Search uploaded trainees
+        page.locator("#DataTables_SearchById").click()
+
+        page.locator(
+            "#DataTables_SearchById"
+        ).fill(search_keyword)
+
+        page.locator("#DataTables_SearchButton").click()
+
+        page.wait_for_timeout(2000)
+        # Screenshot after searching uploaded trainees
+        report_folder = Path("reports")
+        report_folder.mkdir(exist_ok=True)
+
+        screenshot_path = report_folder / "trainee_list_after_search.png"
+
+        page.screenshot(
+            path=str(screenshot_path),
+            full_page=True
+        )
+        # ==========================================
+        # BULK TRAINEE UPLOAD REPORT
+        # ==========================================
+
+        report_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        report_file_time = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+
+        report_folder = Path("reports")
+        report_folder.mkdir(exist_ok=True)
+
+        report_path = report_folder / f"bulk_upload_report_{report_file_time}.html"
+
+
+        results = []
+
+        for trainee in trainees:
+
+            display_name = trainee[3]
+
+            if page.get_by_text(display_name, exact=False).count() > 0:
+                status = "PASS"
+                result_text = "ADDED"
+                print(f"✓ {display_name} - ADDED")
+            else:
+                status = "FAIL"
+                result_text = "NOT FOUND"
+                print(f"✗ {display_name} - NOT FOUND")
+
+            results.append(
+                {
+                    "name": display_name,
+                    "status": status,
+                    "result": result_text
+                }
+            )
+
+
+        found_count = sum(
+            1 for result in results
+            if result["status"] == "PASS"
+        )
+
+        failed_count = len(results) - found_count
+
+        overall_status = "PASS" if failed_count == 0 else "FAIL"
+
+        rows = ""
+
+        for result in results:
+            status_class = "badge-pass" if result["status"] == "PASS" else "badge-fail"
+            rows += f"""
+                    <tr>
+                        <td>{result["name"]}</td>
+                        <td>{result["result"]}</td>
+                        <td><span class="badge {status_class}">{result["status"]}</span></td>
+                    </tr>
+            """
+
+
+       

@@ -2,9 +2,8 @@ BASE_URL = "http://dbtm-stage-admin.coditech.co.in/"
 
 USERS = {
     "admin": {
-        "email": "gajendrapardhi18@yopmail.com",
-        "password": "User@123",
-        "display_name": "Gajendra Pardhi GP",
+        "email": "tiaagrawal@yopmail.com",
+        "password": "User@123"
     }
 }
 
