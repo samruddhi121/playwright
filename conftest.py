@@ -2,12 +2,9 @@ import sys
 import os
 from pathlib import Path
 from datetime import datetime
-
 sys.path.insert(0, os.path.dirname(__file__))
-
 import pytest
 from playwright.sync_api import Page
-
 from pages.login_page import LoginPage
 from pages.dashboard_page import DashboardPage
 from pages.trainee_page import TraineePage
