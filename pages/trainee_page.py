@@ -58,8 +58,430 @@ class TraineePage:
         self.page.wait_for_load_state(
             "domcontentloaded"
         )
+    def get_first_joining_code(self) -> str:
+        first_row = self.page.get_by_role("row").nth(1)
+
+        expect(
+            first_row
+        ).to_be_visible(
+            timeout=30000
+        )
+
+        joining_code = (
+            first_row
+            .get_by_role("gridcell")
+            .first
+            .inner_text()
+        )
+
+        joining_code = joining_code.strip()
+
+        if not joining_code:
+            raise RuntimeError(
+                "Joining code was not found."
+            )
+
+        return joining_code
 
     # ============================================================
+    # TYPE 4 - FREE REGISTRATION
+    # ============================================================
+
+    # ============================================================
+    # LOGOUT
+    # ============================================================
+
+    def logout(self) -> None:
+
+        # Open user menu
+        self.page.get_by_role(
+            "button",
+            name="Tia Agrawal TA"
+        ).click()
+
+        # Click Logout
+        self.page.get_by_role(
+            "link",
+            name="Logout"
+        ).click()
+
+        self.page.wait_for_load_state(
+            "domcontentloaded"
+        )
+
+    # ============================================================
+    # OPEN FREE REGISTRATION
+    # ============================================================
+
+    def open_free_registration(self) -> None:
+
+        # Click Free Register
+        self.page.get_by_role(
+            "link",
+            name="Free Register"
+        ).click()
+
+        # Click Trainee Registration tab
+        self.page.get_by_role(
+            "tab",
+            name="Trainee Registration"
+        ).click()
+
+        # Wait for Joining Code field
+        expect(
+            self.page.get_by_role(
+                "textbox",
+                name="Joining Code *"
+            )
+        ).to_be_visible(
+            timeout=10000
+        )
+
+
+    # ============================================================
+    # ENTER JOINING CODE AND CLICK JOIN
+    # ============================================================
+
+    def enter_joining_code(
+        self,
+        joining_code: str
+    ) -> None:
+
+        joining_code_box = self.page.get_by_role(
+            "textbox",
+            name="Joining Code *"
+        )
+
+        expect(
+            joining_code_box
+        ).to_be_visible(
+            timeout=10000
+        )
+
+        # Enter captured joining code
+        joining_code_box.fill(
+            joining_code
+        )
+
+        # Join button
+        join_button = self.page.get_by_role(
+            "button",
+            name="Join"
+        )
+
+        expect(
+            join_button
+        ).to_be_visible(
+            timeout=10000
+        )
+
+        expect(
+            join_button
+        ).to_be_enabled(
+            timeout=10000
+        )
+
+        self.page.wait_for_timeout(
+            500
+        )
+
+        # Automatically click Join
+        join_button.click()
+
+        self.page.wait_for_load_state(
+            "domcontentloaded"
+        )
+
+
+    # ============================================================
+    # COMPLETE FREE REGISTRATION
+    # ============================================================
+
+    def complete_free_registration(
+        self,
+        title: str,
+        first_name: str,
+        last_name: str,
+        display_name: str,
+        gender: str,
+        email: str,
+        mobile: str
+    ) -> None:
+
+        # --------------------------------------------------------
+        # Title
+        # --------------------------------------------------------
+
+        self.page.locator(
+            "#PersonTitle"
+        ).select_option(
+            label=title
+        )
+
+
+        # --------------------------------------------------------
+        # First Name
+        # --------------------------------------------------------
+
+        self.page.get_by_role(
+            "textbox",
+            name="First Name *"
+        ).fill(
+            first_name
+        )
+
+
+        # --------------------------------------------------------
+        # Last Name
+        # --------------------------------------------------------
+
+        self.page.get_by_role(
+            "textbox",
+            name="Last Name *"
+        ).fill(
+            last_name
+        )
+
+
+        # --------------------------------------------------------
+        # Display Name
+        # --------------------------------------------------------
+
+        self.page.get_by_role(
+            "textbox",
+            name="Display Name"
+        ).fill(
+            display_name
+        )
+
+
+        # --------------------------------------------------------
+        # Gender
+        # --------------------------------------------------------
+
+        self.page.get_by_label(
+            "Gender"
+        ).select_option(
+            "2"
+        )
+
+
+        # --------------------------------------------------------
+        # Date Of Birth
+        # --------------------------------------------------------
+
+        dob = self.page.get_by_role(
+            "textbox",
+            name="Date Of Birth *"
+        )
+
+        dob.scroll_into_view_if_needed()
+
+        dob.click()
+
+        self.page.get_by_label(
+            "Select year"
+        ).select_option(
+            "2009"
+        )
+
+        self.page.get_by_role(
+            "link",
+            name="9",
+            exact=True
+        ).click()
+
+
+        # --------------------------------------------------------
+        # Weight
+        # --------------------------------------------------------
+
+        self.page.get_by_role(
+            "textbox",
+            name="Weight(kg) *"
+        ).fill(
+            "67"
+        )
+
+
+        # --------------------------------------------------------
+        # Height
+        # --------------------------------------------------------
+
+        self.page.get_by_role(
+            "textbox",
+            name="Height(cm) *"
+        ).fill(
+            "145"
+        )
+
+
+        # --------------------------------------------------------
+        # Specialization
+        # --------------------------------------------------------
+
+        self.page.get_by_label(
+            "Specialization"
+        ).select_option(
+            "341"
+        )
+
+
+        # --------------------------------------------------------
+        # Email
+        # --------------------------------------------------------
+
+        self.page.get_by_role(
+            "textbox",
+            name="Email Address *"
+        ).fill(
+            email
+        )
+
+
+        # --------------------------------------------------------
+        # Calling Code
+        # --------------------------------------------------------
+
+        self.page.get_by_label(
+            "Calling Code"
+        ).select_option(
+            "+91"
+        )
+
+
+        # --------------------------------------------------------
+        # Mobile
+        # --------------------------------------------------------
+
+        self.page.get_by_role(
+            "textbox",
+            name="Mobile Number *"
+        ).fill(
+            mobile
+        )
+
+
+        # --------------------------------------------------------
+        # Password
+        # --------------------------------------------------------
+
+        password = self.page.get_by_role(
+            "textbox",
+            name="Password *",
+            exact=True
+        )
+
+        password.scroll_into_view_if_needed()
+
+        password.fill(
+            "User@123"
+        )
+
+
+        # --------------------------------------------------------
+        # Confirm Password
+        # --------------------------------------------------------
+
+        confirm_password = self.page.get_by_role(
+            "textbox",
+            name="Confirm Password *"
+        )
+
+        confirm_password.scroll_into_view_if_needed()
+
+        confirm_password.fill(
+            "User@123"
+        )
+
+
+        # --------------------------------------------------------
+        # Terms and Conditions
+        # --------------------------------------------------------
+
+        terms = self.page.locator(
+            "#IsTermsAndCondition"
+        )
+
+        terms.scroll_into_view_if_needed()
+
+        self.page.wait_for_timeout(
+            500
+        )
+
+        terms.click(
+            force=True
+        )
+
+        agree_button = self.page.get_by_text(
+            "I Agree",
+            exact=True
+        )
+
+        expect(
+            agree_button
+        ).to_be_visible(
+            timeout=10000
+        )
+
+        agree_button.click()
+
+
+        # --------------------------------------------------------
+        # Register
+        # --------------------------------------------------------
+
+        register_button = self.page.get_by_role(
+            "button",
+            name="Register "
+        )
+
+        expect(
+            register_button
+        ).to_be_visible(
+            timeout=10000
+        )
+
+        register_button.click()
+
+
+        # --------------------------------------------------------
+        # Allow success message to remain visible
+        # --------------------------------------------------------
+
+        self.page.wait_for_timeout(
+            3000
+        )
+
+
+        # --------------------------------------------------------
+        # Verify Success Message
+        # --------------------------------------------------------
+
+        success_message = self.page.locator(
+            ".alert-success"
+        )
+
+        expect(
+            success_message
+        ).to_be_visible(
+            timeout=15000
+        )
+
+
+        # --------------------------------------------------------
+        # Verify returned to Login page
+        # --------------------------------------------------------
+
+        expect(
+            self.page.get_by_role(
+                "textbox",
+                name="Email Address/Username *"
+            )
+        ).to_be_visible(
+            timeout=15000
+        )
+        # ============================================================
     # ADD TRAINEE FROM FIRST JOINING CODE ROW
     # ============================================================
 
@@ -429,26 +851,6 @@ class TraineePage:
         expect(trainee).to_be_visible(timeout=15000)
 
         # ============================================================
-        # VERIFY TRAINEE EXISTS
-        # ============================================================
-
-        def expect_trainee_exists(
-            self,
-            trainee_name: str
-        ) -> None:
-
-            trainee = self.page.get_by_text(
-                trainee_name,
-                exact=False
-            ).first
-
-            expect(
-                trainee
-            ).to_be_visible(
-                timeout=15000
-            )
-
-    # ============================================================
     # TYPE 2 - ADD TRAINEE BUTTON FROM TRAINEE LIST
     # ============================================================
 

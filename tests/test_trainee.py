@@ -9,7 +9,6 @@ import uuid
 from datetime import date, timedelta
 
 
-
 def test_add_trainee_type_1(
     page: Page,
     trainee_page
@@ -352,6 +351,69 @@ def test_add_trainee_type_3_bulk_upload(page: Page, pytestconfig):
                         <td><span class="badge {status_class}">{result["status"]}</span></td>
                     </tr>
             """
+def test_add_trainee_type_4_free_registration(
+    page: Page,
+    trainee_page
+) -> None:
 
+    run_id = ''.join(
+        random.choices(
+            string.ascii_letters,
+            k=6
+        )
+    )
+
+    first_name = f"FreeReg{run_id}"
+    last_name = ''.join(
+        random.choices(
+            string.ascii_letters,
+            k=7
+        )
+    )
+
+    display_name = f"{first_name} {last_name}"
+
+    email = f"freereg.{uuid.uuid4().hex[:8]}@yopmail.com"
+
+    mobile = "9" + str(
+        random.randint(
+            100000000,
+            999999999
+        )
+    )
+
+    # Login
+    trainee_page.login()
+
+    # Get joining code automatically
+    trainee_page.open_joining_code_list()
+
+    joining_code = trainee_page.get_first_joining_code()
+
+    print(
+        f"\nJoining Code captured: {joining_code}"
+    )
+
+    # Logout
+    trainee_page.logout()
+
+    # Open Free Registration
+    trainee_page.open_free_registration()
+
+    # Enter captured joining code
+    trainee_page.enter_joining_code(
+        joining_code
+    )
+
+    # Complete registration
+    trainee_page.complete_free_registration(
+        title="Miss",
+        first_name=first_name,
+        last_name=last_name,
+        display_name=display_name,
+        gender="Female",
+        email=email,
+        mobile=mobile
+    )
 
        
