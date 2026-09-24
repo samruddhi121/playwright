@@ -8,6 +8,7 @@ from playwright.sync_api import Page
 from pages.login_page import LoginPage
 from pages.dashboard_page import DashboardPage
 from pages.trainee_page import TraineePage
+from pages.batch_page import BatchPage
 from utils.test_data import USERS
 # Store results of all tests
 test_results = []
@@ -60,6 +61,12 @@ def dashboard_page(page: Page) -> DashboardPage:
 @pytest.fixture
 def trainee_page(page: Page) -> TraineePage:
     return TraineePage(page)
+
+
+@pytest.fixture
+def batch_page(page: Page) -> BatchPage:
+    return BatchPage(page)
+
 
 
 @pytest.fixture

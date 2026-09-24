@@ -13,7 +13,7 @@ class TraineePage:
     def login(self) -> None:
 
         self.page.goto(
-            "http://dbtm-stage-admin.coditech.co.in/"
+            "http://dbtm-stage-admin.poweredsportstech.com/"
         )
 
         self.page.get_by_role(
@@ -119,7 +119,7 @@ class TraineePage:
         self.page.get_by_role(
             "link",
             name="Free Register"
-        ).click()
+        ).click()  
 
         # Click Trainee Registration tab
         self.page.get_by_role(
