@@ -1,9 +1,22 @@
-BASE_URL = "http://dbtm-stage-admin.coditech.co.in/"
+import os
+
+
+DEFAULT_BASE_URL = "http://dbtm-stage-admin.poweredsportstech.com/"
+BASE_URL = os.getenv("PLAYWRIGHT_BASE_URL", DEFAULT_BASE_URL).rstrip("/") + "/"
+BATCH_ACTIVITIES = tuple(
+    activity.strip()
+    for activity in os.getenv(
+        "PLAYWRIGHT_BATCH_ACTIVITIES",
+        "2Gate 10 Meter Sprint (0-10)",
+    ).split(",")
+    if activity.strip()
+)
 
 USERS = {
     "admin": {
-        "email": "tiaagrawal@yopmail.com",
-        "password": "User@123"
+        "email": os.getenv("PLAYWRIGHT_ADMIN_EMAIL", "tiaagrawal@yopmail.com"),
+        "password": os.getenv("PLAYWRIGHT_ADMIN_PASSWORD", "User@123"),
+        "display_name": os.getenv("PLAYWRIGHT_ADMIN_DISPLAY_NAME", "Tia Agrawal"),
     }
 }
 

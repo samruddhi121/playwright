@@ -2,65 +2,65 @@ import os
 import sys
 import random
 import string
+import pytest
 
 # Ensure project root is in sys.path when running script directly
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-from playwright.sync_api import Page, expect
+from playwright.sync_api import expect
 from pages.batch_page import BatchPage
+from utils.test_data import BATCH_ACTIVITIES
 
 
-def test_add_batch(page: Page, batch_page: BatchPage) -> None:
-    """Test Case: Add Batch with dynamic batch name and stable activity selection."""
-
-    # 1. Generate unique dynamic batch name for every execution
+def _new_batch_name(prefix: str) -> str:
     run_id = "".join(random.choices(string.ascii_letters, k=6))
-    batch_name = f"AddBatch{run_id}"
+    return f"{prefix}{run_id}"
 
-    print(f"\nGenerated Batch Name: {batch_name}")
 
-    # 2. Login
+def _create_batch(batch_page: BatchPage, batch_name: str) -> None:
     batch_page.login()
-
-    # 3. Open Dashboard -> Navigate to Activity Plan -> Batches
     batch_page.open_activity_plan()
     batch_page.open_batches()
-
-    # 4. Click Add Batch
     batch_page.click_add_batch()
-
-    # 5. Fill Batch Name
     batch_page.enter_batch_name(batch_name)
-
-    # Fill mandatory Custom1 location field required before Save
     batch_page.fill_location("Main Stadium")
-
-    # 6. Select frequency: Daily
     batch_page.select_frequency("Daily")
-
-    # 7 & 8. Enter Start Date and End Date
     batch_page.enter_dates(start_day="24", end_day="30")
-
-    # 9. Enter Batch Start Time: 05:00
     batch_page.enter_start_time("05:00")
-
-    # 10. Select Duration: Hours = 01, Minutes = 00
     batch_page.select_duration(hours="01", minutes="00")
-
-    # 11. Enable Active
     batch_page.enable_active()
-
-    # 12. Select required activities from Activity dropdown using stable locator
-    batch_page.select_activities("2Gate 10 Meter Sprint (0-10)")
-
-    # 13. Save batch using Save & Close
+    batch_page.select_activities(BATCH_ACTIVITIES)
     batch_page.save_batch()
 
-    # 14 & 15. Verify batch creation & newly created batch visible in Batches list
-    batch_page.search_batch(batch_name)
 
-    # 16. Assert batch existence using Playwright expect()
+@pytest.mark.batch
+def test_add_batch(batch_page: BatchPage) -> None:
+    """Create a batch and verify it appears in the batches list."""
+    batch_name = _new_batch_name("AddBatch")
+    _create_batch(batch_page, batch_name)
+
+    batch_page.search_batch(batch_name)
     batch_page.expect_batch_exists(batch_name)
+
+
+@pytest.mark.batch
+def test_update_batch(batch_page: BatchPage) -> None:
+    """Create a batch, update its details, and verify the updated name."""
+    batch_name = _new_batch_name("UpdateBatch")
+    updated_batch_name = f"{batch_name}Updated"
+    _create_batch(batch_page, batch_name)
+
+    batch_page.search_batch(batch_name)
+    batch_page.open_batch_for_edit(batch_name)
+    batch_page.enter_batch_name(updated_batch_name)
+    batch_page.fill_location("Main Stadium Updated")
+    batch_page.enter_start_time("06:00")
+    batch_page.select_duration(hours="03", minutes="00")
+    batch_page.save_batch_changes()
+
+    batch_page.return_to_batch_list()
+    batch_page.search_batch(updated_batch_name)
+    batch_page.expect_batch_exists(updated_batch_name)
 
 
 if __name__ == "__main__":

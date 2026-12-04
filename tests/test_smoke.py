@@ -3,7 +3,7 @@ from playwright.sync_api import Page, expect
 from pages.login_page import LoginPage
 from pages.dashboard_page import DashboardPage
 from pages.trainee_page import TraineePage
-from utils.test_data import USERS, TRAINERS
+from utils.test_data import BASE_URL, USERS, TRAINERS
 from utils.helper import select_dropdown_option
 import re
 from playwright.sync_api import Page, expect
@@ -18,11 +18,11 @@ USER = USERS["admin"]
 @pytest.mark.login
 def test_login_with_valid_credentials(page: Page) -> None:
     """User can log in with valid credentials."""
-    page.goto("http://dbtm-stage-admin.coditech.co.in/")
+    page.goto(BASE_URL)
     page.get_by_role("textbox", name="Email Address/Username *").click()
-    page.get_by_role("textbox", name="Email Address/Username *").fill("gajendrapardhi18@yopmail.com")
+    page.get_by_role("textbox", name="Email Address/Username *").fill(USER["email"])
     page.get_by_role("textbox", name="Email Address/Username *").press("Tab")
-    page.get_by_role("textbox", name="Password *").fill("User@123")
+    page.get_by_role("textbox", name="Password *").fill(USER["password"])
     page.locator("#RememberMe").check()
     page.get_by_role("button", name="Log In ").click()
     expect(page).to_have_url(re.compile("dbtmdashboard"))
@@ -36,11 +36,11 @@ def test_login_with_valid_credentials(page: Page) -> None:
 @pytest.mark.dashboard
 def test_dashboard_loads(page: Page) -> None:
     """Dashboard stat cards are visible after login."""
-    page.goto("http://dbtm-stage-admin.coditech.co.in/")
+    page.goto(BASE_URL)
     page.get_by_role("textbox", name="Email Address/Username *").click()
-    page.get_by_role("textbox", name="Email Address/Username *").fill("gajendrapardhi18@yopmail.com")
+    page.get_by_role("textbox", name="Email Address/Username *").fill(USER["email"])
     page.get_by_role("textbox", name="Email Address/Username *").press("Tab")
-    page.get_by_role("textbox", name="Password *").fill("User@123")
+    page.get_by_role("textbox", name="Password *").fill(USER["password"])
     page.get_by_role("button", name="Log In ").click()
     page.wait_for_load_state("networkidle")
     expect(page).to_have_url(re.compile("dbtmdashboard"))
@@ -52,11 +52,11 @@ def test_dashboard_loads(page: Page) -> None:
 @pytest.mark.dashboard
 def test_trainer_role_dropdown(page: Page) -> None:
     """Trainer list shows entries for Centre Owner and Trainer roles."""
-    page.goto("http://dbtm-stage-admin.coditech.co.in/")
+    page.goto(BASE_URL)
     page.get_by_role("textbox", name="Email Address/Username *").click()
-    page.get_by_role("textbox", name="Email Address/Username *").fill("gajendrapardhi18@yopmail.com")
+    page.get_by_role("textbox", name="Email Address/Username *").fill(USER["email"])
     page.get_by_role("textbox", name="Email Address/Username *").press("Tab")
-    page.get_by_role("textbox", name="Password *").fill("User@123")
+    page.get_by_role("textbox", name="Password *").fill(USER["password"])
     page.locator("#RememberMe").check()
     page.get_by_role("button", name="Log In ").click()
 

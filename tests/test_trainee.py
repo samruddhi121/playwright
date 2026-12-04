@@ -1,5 +1,6 @@
 from datetime import datetime
 from playwright.sync_api import Page, expect
+from utils.test_data import BASE_URL, USERS
 import os
 from pathlib import Path
 from openpyxl import load_workbook
@@ -86,17 +87,17 @@ def test_add_trainee_from_trainee_list(
 def test_add_trainee_type_3_bulk_upload(page: Page, pytestconfig):
         number_of_trainees = int(pytestconfig.getoption("--trainee-count"))
         
-        page.goto("http://dbtm-stage-admin.poweredsportstech.com/")
+        page.goto(BASE_URL)
 
         page.get_by_role(
             "textbox",
             name="Email Address/Username *"
-        ).fill("tiaagrawal@yopmail.com")
+        ).fill(USERS["admin"]["email"])
 
         page.get_by_role(
             "textbox",
             name="Password *"
-        ).fill("User@123")
+        ).fill(USERS["admin"]["password"])
 
         page.get_by_role(
             "button",

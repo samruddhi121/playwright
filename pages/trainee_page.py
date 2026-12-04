@@ -1,6 +1,7 @@
 import re
 
 from playwright.sync_api import Page, expect
+from utils.test_data import BASE_URL, USERS
 
 
 class TraineePage:
@@ -15,7 +16,7 @@ class TraineePage:
     def login(self) -> None:
 
         self.page.goto(
-            "http://dbtm-stage-admin.poweredsportstech.com/",
+            BASE_URL,
             wait_until="domcontentloaded",
             timeout=60000
         )
@@ -24,14 +25,14 @@ class TraineePage:
             "textbox",
             name="Email Address/Username *"
         ).fill(
-            "tiaagrawal@yopmail.com"
+            USERS["admin"]["email"]
         )
 
         self.page.get_by_role(
             "textbox",
             name="Password *"
         ).fill(
-            "User@123"
+            USERS["admin"]["password"]
         )
 
         self.page.get_by_role(
