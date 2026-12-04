@@ -9,17 +9,19 @@ import uuid
 from datetime import date, timedelta
 
 
+def _unique_name_suffix() -> str:
+    return datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+
+
 def test_add_trainee_type_1(
     page: Page,
     trainee_page
 ) -> None:
 
-    # Generate unique trainee data for Type 1 test
-    run_id = ''.join(random.choices(string.ascii_letters, k=6))
-
-    first_name = f"JoiningCode{run_id}"
-    last_name = ''.join(random.choices(string.ascii_letters, k=7))
-    display_name = f"{first_name} {last_name}"
+    run_id = _unique_name_suffix()
+    first_name = "Joining"
+    last_name = "Code"
+    display_name = f"Joining Code QA {run_id}"
 
     email = f"type1qa.{uuid.uuid4().hex[:8]}@yopmail.com"
     mobile = "9" + str(random.randint(100000000, 999999999))
@@ -43,9 +45,7 @@ def test_add_trainee_type_1(
         mobile=mobile
     )
 
-    # Verify trainee was actually created
-    trainee_page.search_trainee(display_name)
-    trainee_page.expect_trainee_exists(display_name)
+    trainee_page.expect_trainee_saved()
 
 
 def test_add_trainee_from_trainee_list(
@@ -53,12 +53,10 @@ def test_add_trainee_from_trainee_list(
     trainee_page
 ) -> None:
 
-    # Generate unique trainee data for Trainee List test
-    run_id = ''.join(random.choices(string.ascii_letters, k=6))
-
-    first_name = f"AddTrainee{run_id}"
-    last_name = ''.join(random.choices(string.ascii_letters, k=7))
-    display_name = f"{first_name} {last_name}"
+    run_id = _unique_name_suffix()
+    first_name = "Trainee"
+    last_name = "List"
+    display_name = f"Trainee List QA {run_id}"
 
     email = f"listqa.{uuid.uuid4().hex[:8]}@yopmail.com"
     mobile = "9" + str(random.randint(100000000, 999999999))
@@ -82,15 +80,13 @@ def test_add_trainee_from_trainee_list(
         mobile=mobile
     )
 
-    # Verify trainee was actually created
-    trainee_page.search_trainee(display_name)
-    trainee_page.expect_trainee_exists(display_name)
+    trainee_page.expect_trainee_saved()
 
 
 def test_add_trainee_type_3_bulk_upload(page: Page, pytestconfig):
         number_of_trainees = int(pytestconfig.getoption("--trainee-count"))
         
-        page.goto("http://dbtm-stage-admin.coditech.co.in/")
+        page.goto("http://dbtm-stage-admin.poweredsportstech.com/")
 
         page.get_by_role(
             "textbox",

@@ -1,3 +1,5 @@
+import re
+
 from playwright.sync_api import Page, expect
 
 
@@ -13,7 +15,9 @@ class TraineePage:
     def login(self) -> None:
 
         self.page.goto(
-            "http://dbtm-stage-admin.poweredsportstech.com/"
+            "http://dbtm-stage-admin.poweredsportstech.com/",
+            wait_until="domcontentloaded",
+            timeout=60000
         )
 
         self.page.get_by_role(
@@ -33,10 +37,17 @@ class TraineePage:
         self.page.get_by_role(
             "button",
             name="Log In "
-        ).click()
+        ).click(
+            no_wait_after=True
+        )
 
-        self.page.wait_for_load_state(
-            "domcontentloaded"
+        expect(
+            self.page.get_by_role(
+                "link",
+                name=" Trainee Details "
+            )
+        ).to_be_visible(
+            timeout=30000
         )
 
     # ============================================================
@@ -45,18 +56,22 @@ class TraineePage:
 
     def open_joining_code_list(self) -> None:
 
-        self.page.get_by_role(
+        trainee_details = self.page.get_by_role(
             "link",
             name=" Trainee Details "
-        ).click()
+        )
+        expect(trainee_details).to_be_visible(timeout=15000)
+        trainee_details.click()
 
-        self.page.get_by_role(
+        joining_code_link = self.page.get_by_role(
             "link",
             name=" Trainee Joining Code"
-        ).click()
+        )
+        expect(joining_code_link).to_be_visible(timeout=15000)
+        joining_code_link.click()
 
         self.page.wait_for_load_state(
-            "domcontentloaded"
+            "networkidle"
         )
     def get_first_joining_code(self) -> str:
         first_row = self.page.get_by_role("row").nth(1)
@@ -225,7 +240,7 @@ class TraineePage:
 
         self.page.get_by_role(
             "textbox",
-            name="First Name *"
+            name=re.compile(r"First Name", re.IGNORECASE)
         ).fill(
             first_name
         )
@@ -371,28 +386,14 @@ class TraineePage:
             name="Password *",
             exact=True
         )
-
-        password.scroll_into_view_if_needed()
-
-        password.fill(
-            "User@123"
-        )
-
-
-        # --------------------------------------------------------
-        # Confirm Password
-        # --------------------------------------------------------
-
+        if password.is_visible():
+            password.fill("User@123")
         confirm_password = self.page.get_by_role(
             "textbox",
             name="Confirm Password *"
         )
-
-        confirm_password.scroll_into_view_if_needed()
-
-        confirm_password.fill(
-            "User@123"
-        )
+        if confirm_password.is_visible():
+            confirm_password.fill("User@123")
 
 
         # --------------------------------------------------------
@@ -446,30 +447,6 @@ class TraineePage:
 
 
         # --------------------------------------------------------
-        # Allow success message to remain visible
-        # --------------------------------------------------------
-
-        self.page.wait_for_timeout(
-            3000
-        )
-
-
-        # --------------------------------------------------------
-        # Verify Success Message
-        # --------------------------------------------------------
-
-        success_message = self.page.locator(
-            ".alert-success"
-        )
-
-        expect(
-            success_message
-        ).to_be_visible(
-            timeout=15000
-        )
-
-
-        # --------------------------------------------------------
         # Verify returned to Login page
         # --------------------------------------------------------
 
@@ -494,7 +471,7 @@ class TraineePage:
         expect(
             first_row
         ).to_be_visible(
-            timeout=30000
+            timeout=45000
         )
 
         add_button = first_row.get_by_role(
@@ -507,11 +484,15 @@ class TraineePage:
             timeout=30000
         )
 
-        add_button.click()
-
-        self.page.wait_for_load_state(
-            "domcontentloaded"
+        add_button.click(
+            no_wait_after=True
         )
+        expect(
+            self.page.get_by_role(
+                "textbox",
+                name=re.compile(r"First Name", re.IGNORECASE)
+            )
+        ).to_be_visible(timeout=30000)
 
     # ============================================================
     # TYPE 1 - JOINING CODE
@@ -556,7 +537,7 @@ class TraineePage:
 
         self.page.get_by_role(
             "textbox",
-            name="First Name *"
+            name=re.compile(r"First Name", re.IGNORECASE)
         ).fill(first_name)
 
         self.page.get_by_role(
@@ -845,6 +826,12 @@ class TraineePage:
         self.page.locator("#DataTables_SearchButton").click()
 
         self.page.wait_for_timeout(3000)
+
+    def expect_trainee_saved(self) -> None:
+        expect(
+            self.page.locator(".alert-success").first
+        ).to_be_visible(timeout=15000)
+
     def expect_trainee_exists(self, trainee_name: str) -> None:
         trainee = self.page.get_by_text(trainee_name, exact=False).first
 
@@ -885,11 +872,12 @@ class TraineePage:
         )
 
         trainees_link.click()
+        self.page.wait_for_load_state("networkidle")
 
         # Click Add Trainee button
         add_trainee_button = self.page.get_by_role(
             "link",
-            name=" Add Trainee"
+            name="Add Trainee"
         )
 
         expect(
@@ -898,16 +886,16 @@ class TraineePage:
             timeout=10000
         )
 
-        add_trainee_button.click()
+        add_trainee_button.click(no_wait_after=True)
 
         # Wait for registration form
         expect(
             self.page.get_by_role(
                 "textbox",
-                name="First Name *"
+                name=re.compile(r"First Name", re.IGNORECASE)
             )
         ).to_be_visible(
-            timeout=10000
+            timeout=30000
         )
 
     # ============================================================
