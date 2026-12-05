@@ -22,7 +22,7 @@ class LoginPage:
 
     @property
     def show_password_icon(self):
-        return self.page.locator("i").first
+        return self.page.locator("i.view-password")
 
     @property
     def login_button(self):
@@ -45,9 +45,11 @@ class LoginPage:
         self.remember_me.check()
 
     def toggle_password_visibility(self) -> None:
-        self.show_password_icon.click()
+        expect(self.show_password_icon).to_be_visible(timeout=10000)
+        self.show_password_icon.evaluate("(element) => element.click()")
 
     def click_login(self) -> None:
+        expect(self.login_button).to_be_enabled(timeout=15000)
         self.login_button.click()
         wait_for_page_load(self.page)
 

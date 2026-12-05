@@ -120,16 +120,6 @@ def test_add_trainee_type_3_bulk_upload(page: Page, pytestconfig):
         ).click()
         page.wait_for_timeout(2000)
 
-        print("\n--- VISIBLE BUTTONS ---")
-        for button in page.get_by_role("button").all():
-            if button.is_visible():
-                print("BUTTON:", repr(button.inner_text()))
-
-        print("\n--- VISIBLE LINKS ---")
-        for link in page.get_by_role("link").all():
-            if link.is_visible():
-                print("LINK:", repr(link.inner_text()))
-
         page.get_by_role(
             "button",
             name=" Download Template"
@@ -159,7 +149,7 @@ def test_add_trainee_type_3_bulk_upload(page: Page, pytestconfig):
             exact=True
         ).click()
 
-        with page.expect_download() as download_info:
+        with page.expect_download(timeout=60000) as download_info:
 
             page.locator(
                 "#DownloadTemplateContentId"
@@ -179,10 +169,6 @@ def test_add_trainee_type_3_bulk_upload(page: Page, pytestconfig):
         os.rename(
             downloaded_path,
             template_path
-        )
-
-        print(
-            f"\nDownloaded template: {template_path}"
         )
 
         workbook = load_workbook(template_path)
@@ -226,33 +212,26 @@ def test_add_trainee_type_3_bulk_upload(page: Page, pytestconfig):
                 )
             )
 
-        print(f"\nSearch keyword for this upload: {search_keyword}")
-        print(f"Number of trainees generated: {number_of_trainees}")
-
         for i, trainee in enumerate(trainees, start=1):
-                row = i + 1
+            row = i + 1
 
-                title, first_name, last_name, display_name, email, mobile, gender, dob, height, weight = trainee
+            title, first_name, last_name, display_name, email, mobile, gender, dob, height, weight = trainee
 
-                sheet[f"B{row}"] = title
-                sheet[f"C{row}"] = first_name
-                sheet[f"E{row}"] = last_name
-                sheet[f"F{row}"] = display_name
-                sheet[f"G{row}"] = email
-                sheet[f"H{row}"] = "+91"
-                sheet[f"I{row}"] = mobile
-                sheet[f"J{row}"] = gender
-                sheet[f"K{row}"] = dob
-                sheet[f"L{row}"] = height
-                sheet[f"M{row}"] = weight
-                sheet[f"N{row}"] = "Cricket-Right Hand Leg Spinner"
-                sheet[f"P{row}"] = "tia batch"
-
+            sheet[f"B{row}"] = title
+            sheet[f"C{row}"] = first_name
+            sheet[f"E{row}"] = last_name
+            sheet[f"F{row}"] = display_name
+            sheet[f"G{row}"] = email
+            sheet[f"H{row}"] = "+91"
+            sheet[f"I{row}"] = mobile
+            sheet[f"J{row}"] = gender
+            sheet[f"K{row}"] = dob
+            sheet[f"L{row}"] = height
+            sheet[f"M{row}"] = weight
+            sheet[f"N{row}"] = "Cricket-Right Hand Leg Spinner"
+            sheet[f"P{row}"] = "tia batch"
 
         workbook.save(template_path)
-
-        print("\nTrainee data added to Excel.")
-        print(f"Excel ready for upload: {template_path}")
 
         page.locator(
             "#TraineeFile"
@@ -266,11 +245,6 @@ def test_add_trainee_type_3_bulk_upload(page: Page, pytestconfig):
         ).click()
 
         page.wait_for_timeout(3000)
-
-        print(
-    "\nUpload modal visible:",
-    page.locator("#TraineePopupId").is_visible()
-)
         # Search uploaded trainees
         page.locator("#DataTables_SearchById").click()
 
@@ -313,11 +287,9 @@ def test_add_trainee_type_3_bulk_upload(page: Page, pytestconfig):
             if page.get_by_text(display_name, exact=False).count() > 0:
                 status = "PASS"
                 result_text = "ADDED"
-                print(f"✓ {display_name} - ADDED")
             else:
                 status = "FAIL"
                 result_text = "NOT FOUND"
-                print(f"✗ {display_name} - NOT FOUND")
 
             results.append(
                 {
@@ -386,10 +358,6 @@ def test_add_trainee_type_4_free_registration(
     trainee_page.open_joining_code_list()
 
     joining_code = trainee_page.get_first_joining_code()
-
-    print(
-        f"\nJoining Code captured: {joining_code}"
-    )
 
     # Logout
     trainee_page.logout()

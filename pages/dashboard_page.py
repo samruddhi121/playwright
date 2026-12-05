@@ -14,11 +14,16 @@ class DashboardPage:
 
     @property
     def trainer_link(self):
-        return self.page.get_by_role("link", name=re.compile(r"Trainer \d+"))
+        return self.page.locator(
+            '#moduleList a[href="/generaltrainermaster/list"]'
+        )
 
     @property
     def trainee_link(self):
-        return self.page.get_by_role("link", name=" Trainee Details")
+        return self.page.get_by_role(
+            "link",
+            name=re.compile(r"Trainee Details", re.IGNORECASE),
+        )
 
     def user_menu_button(self, display_name: str):
         return self.page.get_by_role("button", name=display_name)
@@ -33,6 +38,12 @@ class DashboardPage:
 
     def navigate_to_trainee_details(self) -> None:
         self.trainee_link.click()
+        trainees_link = self.page.locator("#moduleList").get_by_role(
+            "link",
+            name=re.compile(r"^\s*Trainees\s*$", re.IGNORECASE),
+        )
+        expect(trainees_link).to_be_visible(timeout=10000)
+        trainees_link.click()
         wait_for_page_load(self.page)
 
     def logout(self, display_name: str) -> None:

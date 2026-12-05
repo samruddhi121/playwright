@@ -1,9 +1,7 @@
-import sys
-import os
 import html
 from pathlib import Path
 from datetime import datetime
-sys.path.insert(0, os.path.dirname(__file__))
+
 import pytest
 from playwright.sync_api import Page
 from pages.login_page import LoginPage
@@ -11,15 +9,17 @@ from pages.dashboard_page import DashboardPage
 from pages.trainee_page import TraineePage
 from pages.batch_page import BatchPage
 from utils.test_data import USERS
-# Store results of all tests
+# Store test results throughout the current pytest session.
 test_results = []
 
 
 def pytest_sessionstart(session):
+    """Clear report data before a new pytest run starts."""
     test_results.clear()
 
 
 def pytest_collection_finish(session):
+    """Create an initial report entry for every collected test."""
     for item in session.items:
         test_results.append({
             "test_name": item.nodeid,
@@ -31,18 +31,27 @@ def pytest_collection_finish(session):
 
 
 def pytest_deselected(items):
+    """Mark tests excluded by a pytest selector as deselected."""
     for item in items:
-        test_results.append({
-            "test_name": item.nodeid,
-            "nodeid": item.nodeid,
-            "status": "DESELECTED",
-            "duration": 0.0,
-            "error": "",
-        })
+        result = next(
+            (entry for entry in test_results if entry["nodeid"] == item.nodeid),
+            None,
+        )
+        if result is None:
+            test_results.append({
+                "test_name": item.nodeid,
+                "nodeid": item.nodeid,
+                "status": "DESELECTED",
+                "duration": 0.0,
+                "error": "",
+            })
+        else:
+            result["status"] = "DESELECTED"
 
 
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_makereport(item, call):
+    """Update report status after setup, test execution, or teardown."""
     outcome = yield
     report = outcome.get_result()
 
@@ -128,20 +137,8 @@ def logged_in_page(page: Page) -> Page:
     return page
 
 
-def test_browser_size(page):
-    print("Viewport:", page.viewport_size)
-
-    size = page.evaluate("""
-    () => ({
-        outerWidth: window.outerWidth,
-        outerHeight: window.outerHeight,
-        innerWidth: window.innerWidth,
-        innerHeight: window.innerHeight
-    })
-    """)
-
-    print("Browser Size:", size)
 def pytest_sessionfinish(session, exitstatus):
+    """Generate the HTML report and console summary after the test run."""
     report_folder = Path("reports")
     report_folder.mkdir(exist_ok=True)
 
@@ -172,13 +169,17 @@ def pytest_sessionfinish(session, exitstatus):
         else:
             status_class = "badge-not-run"
 
-        error = html.escape(result["error"]).replace("\n", "<br>")
-        error_detail = f'<div class="error-detail">{error}</div>' if error else ""
+        error = html.escape(result["error"])
+        error_detail = (
+            f'<details class="error-detail"><summary>View failure details</summary>'
+            f'<pre>{error}</pre></details>'
+            if error else ""
+        )
         duration = f'{result["duration"]:.2f}s'
 
         rows += f"""
         <tr>
-            <td>{html.escape(result["test_name"])}{error_detail}</td>
+            <td><div class="test-name">{html.escape(result["test_name"])}</div>{error_detail}</td>
             <td>
                 <span class="badge {status_class}">
                     {status}
@@ -194,135 +195,96 @@ def pytest_sessionfinish(session, exitstatus):
     <head>
         <meta charset="UTF-8">
 
-        <title>Trainee Automation Test Report</title>
+        <title>Playwright Automation Test Report</title>
 
         <style>
-            body {{
-                font-family: Arial, sans-serif;
-                background: #f4f6f9;
-                margin: 0;
-                padding: 40px;
-                color: #1f2937;
+            :root {{
+                color-scheme: light;
+                font-family: "Segoe UI", Arial, sans-serif;
+                color: #172033;
+                background: #f3f6fb;
             }}
-
-            .container {{
-                max-width: 1100px;
-                margin: auto;
-            }}
-
+            * {{ box-sizing: border-box; }}
+            body {{ margin: 0; padding: 36px 20px; }}
+            .container {{ max-width: 1180px; margin: 0 auto; }}
             .header {{
-                background: linear-gradient(135deg, #1f2937, #374151);
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                gap: 24px;
+                padding: 30px 34px;
                 color: white;
-                padding: 30px;
-                border-radius: 16px;
-                margin-bottom: 25px;
+                background: linear-gradient(120deg, #14213d, #263f70);
+                border-radius: 18px;
+                box-shadow: 0 12px 30px rgba(20, 33, 61, .16);
             }}
-
-            .header h1 {{
-                margin: 0 0 8px 0;
-            }}
-
+            .eyebrow {{ margin: 0 0 8px; color: #b7c8e8; font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }}
+            .header h1 {{ margin: 0; font-size: clamp(24px, 4vw, 34px); }}
+            .subtitle {{ margin: 8px 0 0; color: #d2dcef; }}
             .status {{
-                margin-top: 20px;
-                padding: 18px;
-                background: rgba(255,255,255,0.12);
-                border-radius: 12px;
-                font-size: 24px;
-                font-weight: bold;
+                flex: 0 0 auto;
+                padding: 11px 16px;
+                border: 1px solid rgba(255,255,255,.25);
+                border-radius: 999px;
+                background: rgba(255,255,255,.12);
+                font-size: 14px;
+                font-weight: 700;
             }}
-
             .metrics {{
                 display: grid;
-                grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-                gap: 18px;
-                margin-bottom: 25px;
+                grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+                gap: 14px;
+                margin: 22px 0;
             }}
-
             .metric {{
+                position: relative;
+                overflow: hidden;
+                padding: 19px 20px;
                 background: white;
-                padding: 25px;
+                border: 1px solid #e7ebf2;
                 border-radius: 14px;
-                box-shadow: 0 3px 12px rgba(0,0,0,0.06);
+                box-shadow: 0 5px 16px rgba(24, 39, 75, .05);
             }}
-
-            .metric-label {{
-                color: #6b7280;
-                font-size: 13px;
-                margin-bottom: 8px;
-            }}
-
-            .metric-value {{
-                font-size: 30px;
-                font-weight: bold;
-            }}
-
+            .metric::before {{ position: absolute; inset: 0 auto 0 0; width: 4px; background: #8292aa; content: ""; }}
+            .metric-pass::before {{ background: #16a36a; }}
+            .metric-fail::before {{ background: #dc4560; }}
+            .metric-skipped::before {{ background: #e4a11b; }}
+            .metric-label {{ color: #68758a; font-size: 13px; font-weight: 600; }}
+            .metric-value {{ margin-top: 8px; font-size: 30px; font-weight: 750; }}
             .card {{
-                background: white;
                 padding: 25px;
-                border-radius: 14px;
-                box-shadow: 0 3px 12px rgba(0,0,0,0.06);
+                background: white;
+                border: 1px solid #e7ebf2;
+                border-radius: 16px;
+                box-shadow: 0 5px 16px rgba(24, 39, 75, .05);
             }}
-
-            table {{
-                width: 100%;
-                border-collapse: collapse;
-            }}
-
-            th {{
-                text-align: left;
-                background: #f8fafc;
-                padding: 14px;
-            }}
-
-            td {{
-                padding: 15px;
-                border-bottom: 1px solid #e5e7eb;
-            }}
-
-            .badge {{
-                padding: 6px 12px;
-                border-radius: 20px;
-                font-size: 12px;
-                font-weight: bold;
-            }}
-
-            .badge-pass {{
-                background: #dcfce7;
-                color: #166534;
-            }}
-
-            .badge-fail {{
-                background: #fee2e2;
-                color: #991b1b;
-            }}
-
-            .badge-skipped {{
-                background: #fef3c7;
-                color: #92400e;
-            }}
-
-            .badge-deselected {{
-                background: #e5e7eb;
-                color: #374151;
-            }}
-
-            .badge-not-run {{
-                background: #dbeafe;
-                color: #1e40af;
-            }}
-
-            .error-detail {{
-                margin-top: 8px;
-                color: #991b1b;
-                font-size: 12px;
-                line-height: 1.4;
-            }}
-
-            .footer {{
-                text-align: center;
-                color: #9ca3af;
-                font-size: 12px;
-                margin-top: 25px;
+            .card-heading {{ display: flex; justify-content: space-between; align-items: end; gap: 16px; margin-bottom: 18px; }}
+            .card h2 {{ margin: 0; font-size: 20px; }}
+            .timestamp {{ margin: 6px 0 0; color: #68758a; font-size: 13px; }}
+            .table-wrap {{ overflow-x: auto; }}
+            table {{ width: 100%; border-collapse: collapse; }}
+            th {{ position: sticky; top: 0; z-index: 1; padding: 13px 15px; color: #536177; background: #f5f7fb; font-size: 12px; letter-spacing: .04em; text-align: left; text-transform: uppercase; }}
+            td {{ padding: 14px 15px; border-bottom: 1px solid #edf0f5; vertical-align: top; }}
+            tbody tr:hover {{ background: #f8faff; }}
+            th:nth-child(2), td:nth-child(2) {{ width: 120px; }}
+            th:last-child, td:last-child {{ width: 100px; white-space: nowrap; }}
+            .test-name {{ font-weight: 600; overflow-wrap: anywhere; }}
+            .badge {{ display: inline-block; padding: 5px 10px; border-radius: 999px; font-size: 11px; font-weight: 750; letter-spacing: .03em; }}
+            .badge-pass {{ color: #087443; background: #e1f6eb; }}
+            .badge-fail {{ color: #ad263d; background: #fde8ec; }}
+            .badge-skipped {{ color: #95600a; background: #fff3d6; }}
+            .badge-deselected {{ color: #526074; background: #edf0f4; }}
+            .badge-not-run {{ color: #2456a6; background: #e7efff; }}
+            .error-detail {{ margin-top: 10px; color: #a52c40; font-size: 12px; }}
+            .error-detail summary {{ cursor: pointer; font-weight: 650; }}
+            .error-detail pre {{ max-height: 280px; overflow: auto; margin: 8px 0 0; padding: 12px; color: #632332; background: #fff5f6; border: 1px solid #f5d6dc; border-radius: 8px; font: 12px/1.5 Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }}
+            .empty {{ padding: 26px; color: #68758a; text-align: center; }}
+            .footer {{ margin-top: 20px; color: #8994a6; font-size: 12px; text-align: center; }}
+            @media (max-width: 650px) {{
+                body {{ padding: 18px 12px; }}
+                .header {{ align-items: flex-start; flex-direction: column; padding: 24px; }}
+                .card {{ padding: 18px 14px; }}
+                th, td {{ padding: 11px 10px; }}
             }}
         </style>
     </head>
@@ -332,12 +294,13 @@ def pytest_sessionfinish(session, exitstatus):
     <div class="container">
 
         <div class="header">
-            <h1>🧪 Playwright Automation Test Report</h1>
-            <p>Automated Playwright + Pytest Execution Report</p>
-
+            <div>
+                <p class="eyebrow">Automated test run</p>
+                <h1>Playwright Test Report</h1>
+                <p class="subtitle">Pytest execution summary and case details</p>
+            </div>
             <div class="status">
-                Overall Result:
-                {"✓ PASSED" if overall_status == "PASSED" else "✗ FAILED"}
+                {"✓ All tests passed" if overall_status == "PASSED" else "✕ Review test results"}
             </div>
         </div>
 
@@ -349,17 +312,17 @@ def pytest_sessionfinish(session, exitstatus):
                 <div class="metric-value">{total}</div>
             </div>
 
-            <div class="metric">
+            <div class="metric metric-pass">
                 <div class="metric-label">Passed</div>
                 <div class="metric-value">{passed}</div>
             </div>
 
-            <div class="metric">
+            <div class="metric metric-fail">
                 <div class="metric-label">Failed</div>
                 <div class="metric-value">{failed}</div>
             </div>
 
-            <div class="metric">
+            <div class="metric metric-skipped">
                 <div class="metric-label">Skipped</div>
                 <div class="metric-value">{skipped}</div>
             </div>
@@ -378,13 +341,13 @@ def pytest_sessionfinish(session, exitstatus):
 
 
         <div class="card">
-
-            <h2>Test Execution Results</h2>
-
-            <p>
-                <b>Execution Date & Time:</b> {report_time}
-            </p>
-
+            <div class="card-heading">
+                <div>
+                    <h2>Test case results</h2>
+                    <p class="timestamp">Run finished: {report_time}</p>
+                </div>
+            </div>
+            <div class="table-wrap">
             <table>
 
                 <thead>
@@ -395,12 +358,10 @@ def pytest_sessionfinish(session, exitstatus):
                     </tr>
                 </thead>
 
-                <tbody>
-                    {rows}
-                </tbody>
+                <tbody>{rows or '<tr><td class="empty" colspan="3">No tests were collected.</td></tr>'}</tbody>
 
             </table>
-
+            </div>
         </div>
 
 
@@ -416,7 +377,7 @@ def pytest_sessionfinish(session, exitstatus):
 
     report_path = (
         report_folder
-        / f"trainee_automation_report_{report_file_time}.html"
+        / f"playwright_automation_report_{report_file_time}.html"
     )
 
     with open(report_path, "w", encoding="utf-8") as report_file:

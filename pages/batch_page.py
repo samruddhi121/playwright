@@ -180,10 +180,19 @@ class BatchPage:
             expect(option_item).to_be_visible(timeout=10000)
             option_item.click()
 
-        self.page.keyboard.press("Escape")
+        self._close_activity_dropdown()
+
+    def _close_activity_dropdown(self) -> None:
+        dropdown_button = self.page.locator(
+            'button[data-id="CustomDropdownSelectedValue1"]'
+        )
+        if dropdown_button.get_attribute("aria-expanded") == "true":
+            dropdown_button.click()
+            expect(dropdown_button).to_have_attribute("aria-expanded", "false")
 
     def save_batch(self) -> None:
         """Click Save & Close button."""
+        self._close_activity_dropdown()
         save_button = self.page.get_by_role(
             "button",
             name="Save & Close"

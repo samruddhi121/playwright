@@ -10,8 +10,12 @@ def wait_for_page_load(page: Page) -> None:
 
 def select_dropdown_option(page: Page, combobox_label: str, option_name: str) -> None:
     """Select an option from a Select2 / treeitem dropdown."""
-    page.get_by_role("combobox", name=combobox_label).click()
-    page.get_by_role("treeitem", name=option_name).click()
+    combobox = page.get_by_role("combobox", name=combobox_label).first
+    expect(combobox).to_be_visible(timeout=10000)
+    combobox.click()
+    option = page.get_by_role("treeitem", name=option_name, exact=True)
+    expect(option).to_be_visible(timeout=10000)
+    option.click()
 
 
 def take_screenshot(page: Page, name: str) -> None:

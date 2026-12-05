@@ -1,13 +1,7 @@
-import os
-import sys
 import random
 import string
 import pytest
 
-# Ensure project root is in sys.path when running script directly
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-
-from playwright.sync_api import expect
 from pages.batch_page import BatchPage
 from utils.test_data import BATCH_ACTIVITIES
 
@@ -18,6 +12,7 @@ def _new_batch_name(prefix: str) -> str:
 
 
 def _create_batch(batch_page: BatchPage, batch_name: str) -> None:
+    """Complete the shared batch creation flow."""
     batch_page.login()
     batch_page.open_activity_plan()
     batch_page.open_batches()
@@ -62,8 +57,3 @@ def test_update_batch(batch_page: BatchPage) -> None:
     batch_page.search_batch(updated_batch_name)
     batch_page.expect_batch_exists(updated_batch_name)
 
-
-if __name__ == "__main__":
-    # pyrefly: ignore [missing-import]
-    import pytest
-    sys.exit(pytest.main(["-s", __file__]))

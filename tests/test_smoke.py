@@ -4,9 +4,7 @@ from pages.login_page import LoginPage
 from pages.dashboard_page import DashboardPage
 from pages.trainee_page import TraineePage
 from utils.test_data import BASE_URL, USERS, TRAINERS
-from utils.helper import select_dropdown_option
 import re
-from playwright.sync_api import Page, expect
 
 
 USER = USERS["admin"]
@@ -61,7 +59,8 @@ def test_trainer_role_dropdown(page: Page) -> None:
     page.get_by_role("button", name="Log In ").click()
 
     # Navigate to Trainers section
-    page.get_by_role("link", name=" Trainers").click()
+    dashboard_page = DashboardPage(page)
+    dashboard_page.navigate_to_trainer_section()
     expect(page.get_by_role("button", name="Show")).to_be_visible()
 
     # Filter by Centre Owner and verify list has entries
@@ -110,7 +109,6 @@ def test_filter_trainees_by_trainer(page: Page) -> None:
     login_page.login(USER["email"], USER["password"])
     dashboard_page.navigate_to_trainee_details()
 
-    select_dropdown_option(page, "All", "All")
     trainee_page.filter_by_trainer(TRAINERS["rohit_sharma"])
 
 

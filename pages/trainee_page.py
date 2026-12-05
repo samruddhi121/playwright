@@ -2,12 +2,30 @@ import re
 
 from playwright.sync_api import Page, expect
 from utils.test_data import BASE_URL, USERS
+from utils.helper import select_dropdown_option
 
 
 class TraineePage:
 
     def __init__(self, page: Page) -> None:
         self.page = page
+
+    def expect_trainee_page_visible(self) -> None:
+        expect(self.page.get_by_role("button", name="Show")).to_be_visible(timeout=15000)
+
+    def filter_by_trainer(self, trainer_name: str) -> None:
+        select_dropdown_option(self.page, "All", trainer_name)
+        self.page.get_by_role("button", name="Show").click()
+        self.page.wait_for_load_state("networkidle")
+
+    def open_toggle_dropdown(self) -> None:
+        toggle = self.page.get_by_role("button", name=re.compile("Toggle Dropdown", re.IGNORECASE))
+        expect(toggle).to_be_visible(timeout=10000)
+        toggle.click()
+
+    def expect_toggle_dropdown_visible(self) -> None:
+        toggle = self.page.get_by_role("button", name=re.compile("Toggle Dropdown", re.IGNORECASE))
+        expect(toggle).to_be_visible(timeout=10000)
 
     # ============================================================
     # LOGIN
@@ -59,14 +77,14 @@ class TraineePage:
 
         trainee_details = self.page.get_by_role(
             "link",
-            name=" Trainee Details "
+            name=re.compile(r"Trainee Details", re.IGNORECASE),
         )
         expect(trainee_details).to_be_visible(timeout=15000)
         trainee_details.click()
 
         joining_code_link = self.page.get_by_role(
             "link",
-            name=" Trainee Joining Code"
+            name=re.compile(r"Trainee Joining Code", re.IGNORECASE),
         )
         expect(joining_code_link).to_be_visible(timeout=15000)
         joining_code_link.click()
@@ -75,20 +93,11 @@ class TraineePage:
             "networkidle"
         )
     def get_first_joining_code(self) -> str:
-        first_row = self.page.get_by_role("row").nth(1)
+        first_row = self.page.locator("table tbody tr").first
+        expect(first_row).to_be_visible(timeout=30000)
 
-        expect(
-            first_row
-        ).to_be_visible(
-            timeout=30000
-        )
-
-        joining_code = (
-            first_row
-            .get_by_role("gridcell")
-            .first
-            .inner_text()
-        )
+        gridcell = first_row.locator("td").first
+        joining_code = gridcell.inner_text()
 
         joining_code = joining_code.strip()
 
