@@ -1,5 +1,6 @@
 import sys
 import os
+import html
 from pathlib import Path
 from datetime import datetime
 sys.path.insert(0, os.path.dirname(__file__))
@@ -14,16 +15,65 @@ from utils.test_data import USERS
 test_results = []
 
 
+def pytest_sessionstart(session):
+    test_results.clear()
+
+
+def pytest_collection_finish(session):
+    for item in session.items:
+        test_results.append({
+            "test_name": item.nodeid,
+            "nodeid": item.nodeid,
+            "status": "NOT RUN",
+            "duration": 0.0,
+            "error": "",
+        })
+
+
+def pytest_deselected(items):
+    for item in items:
+        test_results.append({
+            "test_name": item.nodeid,
+            "nodeid": item.nodeid,
+            "status": "DESELECTED",
+            "duration": 0.0,
+            "error": "",
+        })
+
+
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_makereport(item, call):
     outcome = yield
     report = outcome.get_result()
 
-    if report.when == "call":
-        test_results.append({
-            "test_name": item.name,
-            "status": report.outcome.upper(),
-        })
+    result = next(
+        (entry for entry in test_results if entry["nodeid"] == item.nodeid),
+        None,
+    )
+    if result is None:
+        result = {
+            "test_name": item.nodeid,
+            "nodeid": item.nodeid,
+            "status": "NOT RUN",
+            "duration": 0.0,
+            "error": "",
+        }
+        test_results.append(result)
+
+    result["duration"] += getattr(report, "duration", 0.0)
+
+    if report.when == "teardown" and report.outcome == "passed":
+        return
+
+    if report.outcome == "failed":
+        result["status"] = "FAILED"
+        result["error"] = str(report.longrepr)
+    elif report.outcome == "skipped":
+        if result["status"] != "FAILED":
+            result["status"] = "SKIPPED"
+        result["error"] = str(report.longrepr)
+    elif report.when == "call" and result["status"] == "NOT RUN":
+        result["status"] = "PASSED"
 def pytest_addoption(parser):
     parser.addoption(
         "--trainee-count",
@@ -101,26 +151,40 @@ def pytest_sessionfinish(session, exitstatus):
     total = len(test_results)
     passed = sum(1 for result in test_results if result["status"] == "PASSED")
     failed = sum(1 for result in test_results if result["status"] == "FAILED")
+    skipped = sum(1 for result in test_results if result["status"] == "SKIPPED")
+    not_run = sum(1 for result in test_results if result["status"] == "NOT RUN")
+    deselected = sum(1 for result in test_results if result["status"] == "DESELECTED")
 
-    overall_status = "PASSED" if failed == 0 else "FAILED"
+    overall_status = "PASSED" if failed == 0 and not_run == 0 else "FAILED"
 
     rows = ""
 
     for result in test_results:
-        status_class = (
-            "badge-pass"
-            if result["status"] == "PASSED"
-            else "badge-fail"
-        )
+        status = result["status"]
+        if status == "PASSED":
+            status_class = "badge-pass"
+        elif status == "FAILED":
+            status_class = "badge-fail"
+        elif status == "SKIPPED":
+            status_class = "badge-skipped"
+        elif status == "DESELECTED":
+            status_class = "badge-deselected"
+        else:
+            status_class = "badge-not-run"
+
+        error = html.escape(result["error"]).replace("\n", "<br>")
+        error_detail = f'<div class="error-detail">{error}</div>' if error else ""
+        duration = f'{result["duration"]:.2f}s'
 
         rows += f"""
         <tr>
-            <td>{result["test_name"]}</td>
+            <td>{html.escape(result["test_name"])}{error_detail}</td>
             <td>
                 <span class="badge {status_class}">
-                    {result["status"]}
+                    {status}
                 </span>
             </td>
+            <td>{duration}</td>
         </tr>
         """
 
@@ -169,7 +233,7 @@ def pytest_sessionfinish(session, exitstatus):
 
             .metrics {{
                 display: grid;
-                grid-template-columns: repeat(3, 1fr);
+                grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
                 gap: 18px;
                 margin-bottom: 25px;
             }}
@@ -232,6 +296,28 @@ def pytest_sessionfinish(session, exitstatus):
                 color: #991b1b;
             }}
 
+            .badge-skipped {{
+                background: #fef3c7;
+                color: #92400e;
+            }}
+
+            .badge-deselected {{
+                background: #e5e7eb;
+                color: #374151;
+            }}
+
+            .badge-not-run {{
+                background: #dbeafe;
+                color: #1e40af;
+            }}
+
+            .error-detail {{
+                margin-top: 8px;
+                color: #991b1b;
+                font-size: 12px;
+                line-height: 1.4;
+            }}
+
             .footer {{
                 text-align: center;
                 color: #9ca3af;
@@ -246,7 +332,7 @@ def pytest_sessionfinish(session, exitstatus):
     <div class="container">
 
         <div class="header">
-            <h1>🧪 Trainee Automation Test Report</h1>
+            <h1>🧪 Playwright Automation Test Report</h1>
             <p>Automated Playwright + Pytest Execution Report</p>
 
             <div class="status">
@@ -273,6 +359,21 @@ def pytest_sessionfinish(session, exitstatus):
                 <div class="metric-value">{failed}</div>
             </div>
 
+            <div class="metric">
+                <div class="metric-label">Skipped</div>
+                <div class="metric-value">{skipped}</div>
+            </div>
+
+            <div class="metric">
+                <div class="metric-label">Not Run</div>
+                <div class="metric-value">{not_run}</div>
+            </div>
+
+            <div class="metric">
+                <div class="metric-label">Deselected</div>
+                <div class="metric-value">{deselected}</div>
+            </div>
+
         </div>
 
 
@@ -290,6 +391,7 @@ def pytest_sessionfinish(session, exitstatus):
                     <tr>
                         <th>Test Case</th>
                         <th>Status</th>
+                        <th>Duration</th>
                     </tr>
                 </thead>
 
@@ -321,11 +423,14 @@ def pytest_sessionfinish(session, exitstatus):
         report_file.write(html_report)
 
     print("\n========================================")
-    print("    TRAINEE AUTOMATION TEST REPORT")
+    print("    PLAYWRIGHT AUTOMATION TEST REPORT")
     print("========================================")
     print(f"Total Tests : {total}")
     print(f"Passed      : {passed}")
     print(f"Failed      : {failed}")
+    print(f"Skipped     : {skipped}")
+    print(f"Not Run     : {not_run}")
+    print(f"Deselected  : {deselected}")
     print(f"Overall     : {overall_status}")
     print(f"Report      : {report_path}")
     print("========================================")
