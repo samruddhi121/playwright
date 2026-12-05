@@ -1,7 +1,7 @@
 import os
 
 
-DEFAULT_BASE_URL = "http://dbtm-stage-admin.poweredsportstech.com/"
+DEFAULT_BASE_URL = "http://dbtm-qa-admin.poweredsportstech.com/"
 BASE_URL = os.getenv("PLAYWRIGHT_BASE_URL", DEFAULT_BASE_URL).rstrip("/") + "/"
 BATCH_ACTIVITIES = tuple(
     activity.strip()

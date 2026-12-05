@@ -17,7 +17,7 @@ const { chromium } = require('playwright'); // Or '@playwright/test' based on se
   const page = await context.newPage();
   
   // 4. Input the webpage you want to test against
-  await page.goto('http://dbtm-stage-admin.coditech.co.in/'); 
+  await page.goto('http://dbtm-qa-admin.poweredsportstech.com/'); 
   
   // 5. This opens the Playwright Inspector UI so you can record code in maximum size
   await page.pause(); 
