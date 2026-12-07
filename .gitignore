@@ -3,3 +3,4 @@ __pycache__/
 .pytest_cache/
 reports/
 scratch/
+/performance-tests/jmeter/jmeter.local.properties

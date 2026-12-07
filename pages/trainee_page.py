@@ -2,7 +2,6 @@ import re
 
 from playwright.sync_api import Page, expect
 from utils.test_data import BASE_URL, USERS
-from utils.helper import select_dropdown_option
 
 
 class TraineePage:
@@ -11,12 +10,14 @@ class TraineePage:
         self.page = page
 
     def expect_trainee_page_visible(self) -> None:
-        expect(self.page.get_by_role("button", name="Show")).to_be_visible(timeout=15000)
+        expect(self.page.locator("#ShowDataId")).to_be_visible(timeout=15000)
 
     def filter_by_trainer(self, trainer_name: str) -> None:
-        select_dropdown_option(self.page, "All", trainer_name)
-        self.page.get_by_role("button", name="Show").click()
-        self.page.wait_for_load_state("networkidle")
+        trainer_filter = self.page.locator("#SelectedParameter1")
+        expect(trainer_filter).to_be_visible(timeout=10000)
+        trainer_filter.select_option(label=trainer_name)
+        self.page.locator("#ShowDataId").click()
+        expect(self.page.locator("table tbody tr").first).to_be_visible(timeout=15000)
 
     def open_toggle_dropdown(self) -> None:
         toggle = self.page.get_by_role("button", name=re.compile("Toggle Dropdown", re.IGNORECASE))

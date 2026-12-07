@@ -1,0 +1,189 @@
+{
+  "info": {
+    "_postman_id": "d32dc378-808d-4793-9bc5-8b2d8e9ae42e",
+    "name": "Powered Sports QA - Read-only API checks",
+    "description": "Authenticates to the QA admin app and checks its trainee-list MVC/XHR endpoint. The list endpoint returns HTML, not JSON.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const baseUrl = pm.environment.get('baseUrl');",
+          "if (!baseUrl || new URL(baseUrl).protocol !== 'https:') {",
+          "    throw new Error('Credentialed QA tests require a valid HTTPS baseUrl.');",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Load login form",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Login page responds successfully', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "const tokenMatch = pm.response.text().match(/<input[^>]*name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"/i);",
+              "pm.test('Login page contains an anti-forgery token', function () {",
+              "    pm.expect(tokenMatch, 'anti-forgery token').to.not.equal(null);",
+              "});",
+              "if (tokenMatch) {",
+              "    pm.environment.set('csrfToken', tokenMatch[1]);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Sign in",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/x-www-form-urlencoded"
+          }
+        ],
+        "body": {
+          "mode": "urlencoded",
+          "urlencoded": [
+            {
+              "key": "UserName",
+              "value": "{{adminEmail}}",
+              "type": "text"
+            },
+            {
+              "key": "Password",
+              "value": "{{adminPassword}}",
+              "type": "text"
+            },
+            {
+              "key": "RememberMe",
+              "value": "false",
+              "type": "text"
+            },
+            {
+              "key": "ReturnUrl",
+              "value": "",
+              "type": "text"
+            },
+            {
+              "key": "__RequestVerificationToken",
+              "value": "{{csrfToken}}",
+              "type": "text"
+            }
+          ]
+        },
+        "url": "{{baseUrl}}/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Sign-in reaches the authenticated application', function () {",
+              "    pm.response.to.have.status(200);",
+              "    pm.expect(pm.response.text()).to.include('Dashboard');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Load trainee list page",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/dbtmtraineedetails/list"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.text();",
+              "const selectMatch = body.match(/<select[^>]*id=\"SelectedCentreCode\"[^>]*>([\\s\\S]*?)<\\/select>/i);",
+              "const selectedOption = selectMatch && selectMatch[1].match(/<option\\b(?=[^>]*\\bselected(?:=\"selected\")?)[^>]*>/i);",
+              "const centreMatch = selectedOption && selectedOption[0].match(/\\bvalue=\"([^\"]+)\"/i);",
+              "pm.test('Trainee list page loads and provides a selected centre', function () {",
+              "    pm.response.to.have.status(200);",
+              "    pm.expect(body).to.include('Trainee List');",
+              "    pm.expect(centreMatch, 'selected centre code').to.not.equal(null);",
+              "});",
+              "if (centreMatch) {",
+              "    pm.environment.set('centreCode', centreMatch[1]);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Read trainee list (XHR endpoint)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "X-Requested-With",
+            "value": "XMLHttpRequest"
+          },
+          {
+            "key": "Accept",
+            "value": "text/html, */*; q=0.01"
+          }
+        ],
+        "body": {
+          "mode": "urlencoded",
+          "urlencoded": [
+            { "key": "SearchBy", "value": "", "type": "text" },
+            { "key": "SortByColumn", "value": "", "type": "text" },
+            { "key": "SortBy", "value": "asc", "type": "text" },
+            { "key": "PageIndex", "value": "1", "type": "text" },
+            { "key": "PageSize", "value": "10", "type": "text" },
+            { "key": "SelectedCentreCode", "value": "{{centreCode}}", "type": "text" },
+            { "key": "SelectedDepartmentId", "value": "0", "type": "text" },
+            { "key": "SelectedParameter1", "value": "0", "type": "text" },
+            { "key": "SelectedParameter2", "value": "", "type": "text" },
+            { "key": "SelectedParameter3", "value": "", "type": "text" },
+            { "key": "SelectedParameter4", "value": "", "type": "text" },
+            { "key": "SelectedParameter5", "value": "", "type": "text" }
+          ]
+        },
+        "url": "{{baseUrl}}/DBTMTraineeDetails/List"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Trainee list request succeeds', function () {",
+              "    pm.response.to.have.status(200);",
+              "    pm.expect(pm.response.headers.get('Content-Type') || '').to.include('text/html');",
+              "    pm.expect(pm.response.text().trim().length).to.be.above(0);",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

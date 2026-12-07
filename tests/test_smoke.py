@@ -3,144 +3,99 @@ from playwright.sync_api import Page, expect
 from pages.login_page import LoginPage
 from pages.dashboard_page import DashboardPage
 from pages.trainee_page import TraineePage
-from utils.test_data import BASE_URL, USERS, TRAINERS
+from utils.test_data import USERS
 import re
 
 
 USER = USERS["admin"]
 
-
-# ── 1. Login ──────────────────────────────────────────────────────────────────
-
 @pytest.mark.smoke
 @pytest.mark.login
 def test_login_with_valid_credentials(page: Page) -> None:
     """User can log in with valid credentials."""
-    page.goto(BASE_URL)
-    page.get_by_role("textbox", name="Email Address/Username *").click()
-    page.get_by_role("textbox", name="Email Address/Username *").fill(USER["email"])
-    page.get_by_role("textbox", name="Email Address/Username *").press("Tab")
-    page.get_by_role("textbox", name="Password *").fill(USER["password"])
-    page.locator("#RememberMe").check()
-    page.get_by_role("button", name="Log In ").click()
+    login_page = LoginPage(page)
+    login_page.goto()
+    login_page.login(USER["email"], USER["password"])
+
     expect(page).to_have_url(re.compile("dbtmdashboard"))
-
-
-# ── 2. Dashboard ──────────────────────────────────────────────────────────────
-
 
 
 @pytest.mark.smoke
 @pytest.mark.dashboard
-def test_dashboard_loads(page: Page) -> None:
-    """Dashboard stat cards are visible after login."""
-    page.goto(BASE_URL)
-    page.get_by_role("textbox", name="Email Address/Username *").click()
-    page.get_by_role("textbox", name="Email Address/Username *").fill(USER["email"])
-    page.get_by_role("textbox", name="Email Address/Username *").press("Tab")
-    page.get_by_role("textbox", name="Password *").fill(USER["password"])
-    page.get_by_role("button", name="Log In ").click()
-    page.wait_for_load_state("networkidle")
-    expect(page).to_have_url(re.compile("dbtmdashboard"))
+def test_dashboard_loads(logged_in_page: Page, dashboard_page: DashboardPage) -> None:
+    """The dashboard is available after a successful login."""
+    dashboard_page.expect_dashboard_visible()
+    expect(logged_in_page).to_have_url(re.compile("dbtmdashboard"))
 
 
-
-# ── 3. Trainer role dropdown ──────────────────────────────────────────────────
 @pytest.mark.smoke
 @pytest.mark.dashboard
-def test_trainer_role_dropdown(page: Page) -> None:
+def test_trainer_role_dropdown(
+    logged_in_page: Page,
+    dashboard_page: DashboardPage,
+) -> None:
     """Trainer list shows entries for Centre Owner and Trainer roles."""
-    page.goto(BASE_URL)
-    page.get_by_role("textbox", name="Email Address/Username *").click()
-    page.get_by_role("textbox", name="Email Address/Username *").fill(USER["email"])
-    page.get_by_role("textbox", name="Email Address/Username *").press("Tab")
-    page.get_by_role("textbox", name="Password *").fill(USER["password"])
-    page.locator("#RememberMe").check()
-    page.get_by_role("button", name="Log In ").click()
-
-    # Navigate to Trainers section
-    dashboard_page = DashboardPage(page)
     dashboard_page.navigate_to_trainer_section()
-    expect(page.get_by_role("button", name="Show")).to_be_visible()
+    role_filter = logged_in_page.locator("#SelectedDepartmentId")
+    show_button = logged_in_page.locator("#ShowDataId")
+    expect(role_filter).to_be_visible()
 
-    # Filter by Centre Owner and verify list has entries
-    page.get_by_role("combobox", name="All").click()
-    page.get_by_role("treeitem", name="Centre Owner").click()
-    page.get_by_role("button", name="Show").click()
-    page.wait_for_load_state("networkidle")
-    expect(page.locator("table tbody tr").first).to_be_visible()
+    for role in ("Centre Owner", "Trainer"):
+        role_filter.select_option(label=role)
+        show_button.click()
+        expect(logged_in_page.locator("table tbody tr").first).to_be_visible()
 
-    # Filter by Trainer and verify list has entries
-    page.get_by_role("combobox", name="Centre Owner").click()
-    page.get_by_role("treeitem", name="Trainer").click()
-    page.get_by_role("button", name="Show").click()
-    page.wait_for_load_state("networkidle")
-    expect(page.locator("table tbody tr").first).to_be_visible()
-
-
-# ── 4. Trainee Details page ───────────────────────────────────────────────────
 
 @pytest.mark.smoke
 @pytest.mark.trainee
-def test_trainee_details_page_loads(page: Page) -> None:
-    """Trainee Details page loads and Show button is visible."""
-    login_page     = LoginPage(page)
-    dashboard_page = DashboardPage(page)
-    trainee_page   = TraineePage(page)
-
-    login_page.goto()
-    login_page.login(USER["email"], USER["password"])
+def test_trainee_details_page_loads(
+    logged_in_page: Page,
+    dashboard_page: DashboardPage,
+    trainee_page: TraineePage,
+) -> None:
+    """The trainee list page and its filter controls are available."""
     dashboard_page.navigate_to_trainee_details()
-
     trainee_page.expect_trainee_page_visible()
 
 
-# ── 5. Filter trainees by trainer ─────────────────────────────────────────────
+@pytest.mark.smoke
+@pytest.mark.trainee
+def test_filter_trainees_by_trainer(
+    logged_in_page: Page,
+    dashboard_page: DashboardPage,
+    trainee_page: TraineePage,
+) -> None:
+    """Trainee list can be filtered by one of its available trainers."""
+    dashboard_page.navigate_to_trainee_details()
+    trainer_options = logged_in_page.locator("#SelectedParameter1 option")
+    expect(trainer_options.nth(1)).to_be_attached(timeout=10000)
+    trainer_name = trainer_options.nth(1).inner_text().strip()
+    trainee_page.filter_by_trainer(trainer_name)
+
 
 @pytest.mark.smoke
 @pytest.mark.trainee
-def test_filter_trainees_by_trainer(page: Page) -> None:
-    """Trainee list can be filtered by trainer name."""
-    login_page     = LoginPage(page)
-    dashboard_page = DashboardPage(page)
-    trainee_page   = TraineePage(page)
-
-    login_page.goto()
-    login_page.login(USER["email"], USER["password"])
+def test_add_trainee_page_opens(
+    logged_in_page: Page,
+    dashboard_page: DashboardPage,
+) -> None:
+    """The Add Trainee link opens the registration form."""
     dashboard_page.navigate_to_trainee_details()
+    logged_in_page.locator(
+        'a[href="/DBTMTraineeDetails/TraineeRegistration"]'
+    ).click()
+    expect(
+        logged_in_page.get_by_role("textbox", name=re.compile(r"First Name", re.IGNORECASE))
+    ).to_be_visible(timeout=15000)
 
-    trainee_page.filter_by_trainer(TRAINERS["rohit_sharma"])
-
-
-# ── 6. Add Trainee page opens ─────────────────────────────────────────────────
-
-@pytest.mark.smoke
-@pytest.mark.trainee
-def test_add_trainee_page_opens(page: Page) -> None:
-    """Add Trainee page loads with Toggle Dropdown visible."""
-    login_page     = LoginPage(page)
-    dashboard_page = DashboardPage(page)
-    trainee_page   = TraineePage(page)
-
-    login_page.goto()
-    login_page.login(USER["email"], USER["password"])
-    dashboard_page.navigate_to_trainee_details()
-    trainee_page.filter_by_trainer(TRAINERS["rohit_sharma"])
-    trainee_page.click_add_trainee()
-    trainee_page.open_toggle_dropdown()
-
-    trainee_page.expect_toggle_dropdown_visible()
-
-
-# ── 7. Logout ─────────────────────────────────────────────────────────────────
 
 @pytest.mark.smoke
 @pytest.mark.login
-def test_logout(page: Page) -> None:
+def test_logout(
+    login_page: LoginPage,
+    dashboard_page: DashboardPage,
+) -> None:
     """User can log out and is returned to the login page."""
-    login_page     = LoginPage(page)
-    dashboard_page = DashboardPage(page)
-
     login_page.goto()
     login_page.login(USER["email"], USER["password"])
     dashboard_page.expect_dashboard_visible()
