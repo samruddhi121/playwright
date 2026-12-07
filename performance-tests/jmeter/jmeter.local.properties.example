@@ -5,7 +5,7 @@ adminPassword=
 
 # Optional overrides; defaults are the approved QA baseline.
 baseHost=dbtm-qa-admin.poweredsportstech.com
-protocol=https
+protocol=http
 threads=10
 rampSeconds=60
 durationSeconds=300

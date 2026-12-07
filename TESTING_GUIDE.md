@@ -5,20 +5,19 @@ screens use authenticated MVC/XHR requests that return HTML, rather than a
 separate JSON REST API. The Postman and JMeter files here exercise the
 read-only trainee-list request discovered from that application.
 
-Credentialed API and performance tests require HTTPS. The supplied QA HTTP
-URL sends credentials without transport encryption, and the HTTPS endpoint
-currently fails hostname certificate validation. Ask the QA/service owner to
-install a certificate valid for `dbtm-qa-admin.poweredsportstech.com` before
-running either setup. Do not disable TLS certificate verification or switch
-these tools back to HTTP.
+HTTP sends account credentials and session cookies without transport
+encryption. Use the HTTP JMeter plan only for the specifically approved,
+isolated QA environment and a dedicated test account. Do not use this setup on
+production, public networks, or shared accounts. The Postman collection still
+requires HTTPS.
 
 ## Postman
 
 1. Import `api-tests/qa-readonly.postman_collection.json`.
 2. Import and select `api-tests/qa.postman_environment.json`.
-3. Set `adminEmail` and `adminPassword` in the selected environment after the
-   HTTPS certificate is fixed. Keep credentials local; do not commit an
-   exported environment containing them.
+3. Set `adminEmail` and `adminPassword` in the selected environment only after
+   valid HTTPS is available. Keep credentials local; do not commit an exported
+   environment containing them.
 4. Run the collection in order. The login request captures its anti-forgery
    token, and the trainee-list page request captures the selected centre code.
    Postman retains the session cookies for the list request.
@@ -55,8 +54,8 @@ delete data.
    `C:\Users\samru\AppData\Local\Programs\JMeter\bin\jmeter.bat -v`.
 2. Copy `performance-tests/jmeter/jmeter.local.properties.example` to
    `performance-tests/jmeter/jmeter.local.properties`.
-3. Enter the approved QA account credentials in the local copy after the HTTPS
-   certificate is fixed. Do not commit it or share it.
+3. Enter the dedicated QA test-account credentials in the local copy. Keep
+   this file local and do not commit or share it.
 4. Run this baseline only during an approved QA test window:
 
    ```powershell
@@ -67,12 +66,11 @@ delete data.
      -e -o "reports\jmeter-qa-html-$runId"
    ```
 
-The baseline defaults to 10 users, a 60-second ramp-up, and a 5-minute
+The approved baseline defaults to 10 users, a 60-second ramp-up, and a 5-minute
 duration. Results go under the ignored `reports/` folder. Review error rate,
 throughput, and response-time percentiles against your service-level targets
 before increasing load. No latency pass threshold is configured because none
-was provided. Do not execute it until the QA HTTPS certificate is corrected.
-Stop the run if the QA environment becomes unstable.
+was provided. Stop the run if the QA environment becomes unstable.
 
 ## One combined HTML report
 

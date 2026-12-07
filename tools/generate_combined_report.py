@@ -3,6 +3,7 @@ import csv
 import html
 import re
 import statistics
+from collections import Counter
 import xml.etree.ElementTree as ET
 from datetime import datetime
 from pathlib import Path
@@ -92,6 +93,7 @@ def _percentile(values: list[float], percentile: float) -> float:
 def _read_jmeter(path: Path) -> tuple[list[dict], dict]:
     samples = []
     timestamps = []
+    groups = {}
     with path.open(newline="", encoding="utf-8-sig") as file:
         for row in csv.DictReader(file):
             elapsed = float(row.get("elapsed") or 0)
@@ -99,20 +101,26 @@ def _read_jmeter(path: Path) -> tuple[list[dict], dict]:
             timestamp = row.get("timeStamp", "")
             if timestamp.isdigit():
                 timestamps.append(int(timestamp))
-            samples.append({
-                "name": row.get("label") or "JMeter sample",
-                "status": "PASSED" if success else "FAILED",
+            label = row.get("label") or "JMeter sample"
+            sample = {
+                "success": success,
                 "duration": elapsed / 1000,
-                "details": (row.get("failureMessage") or "").strip(),
-            })
+                "response_code": row.get("responseCode") or "unknown",
+                "failure": (row.get("failureMessage") or "").strip(),
+            }
+            if re.search(r"-\d+$", label):
+                continue
+            samples.append(sample)
+            groups.setdefault(label, []).append(sample)
 
     durations = [sample["duration"] for sample in samples]
-    passed = sum(sample["status"] == "PASSED" for sample in samples)
+    passed = sum(sample["success"] for sample in samples)
     failed = len(samples) - passed
     span_seconds = (max(timestamps) - min(timestamps)) / 1000 if len(timestamps) > 1 else 0
 
     metrics = {
         "Samples": len(samples),
+        "Successful": passed,
         "Errors": failed,
         "Error rate": f"{(failed / len(samples) * 100):.2f}%" if samples else "N/A",
         "Average": f"{statistics.mean(durations):.2f}s" if durations else "N/A",
@@ -120,21 +128,53 @@ def _read_jmeter(path: Path) -> tuple[list[dict], dict]:
         "95th percentile": f"{_percentile(durations, 0.95):.2f}s" if durations else "N/A",
         "Throughput": f"{len(samples) / span_seconds:.2f} requests/s" if span_seconds > 0 else "N/A",
     }
-    return samples, metrics
+
+    cases = []
+    for label, group in groups.items():
+        group_errors = [sample for sample in group if not sample["success"]]
+        response_codes = Counter(sample["response_code"] for sample in group_errors)
+        details = (
+            f'{len(group_errors)} of {len(group)} requests failed '
+            f'({len(group_errors) / len(group) * 100:.2f}%).'
+        )
+        if response_codes:
+            details += " Failed response codes: " + ", ".join(
+                f"{code} ({count})" for code, count in sorted(response_codes.items())
+            ) + "."
+        failure_messages = sorted({sample["failure"] for sample in group_errors if sample["failure"]})
+        if failure_messages:
+            details += " Assertion: " + failure_messages[0]
+        case_durations = [sample["duration"] for sample in group]
+        cases.append({
+            "name": f"{label} ({len(group)} requests)",
+            "status": "FAILED" if group_errors else "PASSED",
+            "duration": statistics.mean(case_durations),
+            "details": details if group_errors else "",
+        })
+
+    return cases, metrics
 
 
 def _suite(name: str, cases: list[dict], note: str = "", metrics: dict | None = None) -> dict:
+    metrics = metrics or {}
     if not cases:
         status = "NOT RUN"
         summary = note or "No result file was supplied."
     else:
         failed = sum(case["status"] == "FAILED" for case in cases)
         skipped = sum(case["status"] == "SKIPPED" for case in cases)
-        status = "FAILED" if failed else ("SKIPPED" if skipped else "PASSED")
-        summary = f"{len(cases)} samples/cases: {len(cases) - failed - skipped} passed, {failed} failed, {skipped} skipped."
+        status = "FAILED" if failed or metrics.get("Errors", 0) else ("SKIPPED" if skipped else "PASSED")
+        if metrics.get("Samples"):
+            summary = (
+                f'{metrics["Samples"]} requests: {metrics["Errors"]} errors '
+                f'({metrics["Error rate"]}); average {metrics["Average"]}, '
+                f'p95 {metrics["95th percentile"]}, throughput {metrics["Throughput"]}.'
+            )
+        else:
+            summary = f"{len(cases)} cases: {len(cases) - failed - skipped} passed, {failed} failed, {skipped} skipped."
         if note:
             summary = f"{summary} {note}"
-    return {"name": name, "status": status, "summary": summary, "cases": cases, "metrics": metrics or {}}
+    return {"name": name, "status": status, "summary": summary, "cases": cases, "metrics": metrics}
 
 
 def _status_class(status: str) -> str:
@@ -185,10 +225,28 @@ def _render_report(suites: list[dict], output: Path) -> None:
         overall = "INCOMPLETE"
     else:
         overall = "PASSED"
-    total = sum(len(suite["cases"]) for suite in suites)
-    passed = sum(case["status"] == "PASSED" for suite in suites for case in suite["cases"])
-    failed = sum(case["status"] == "FAILED" for suite in suites for case in suite["cases"])
-    skipped = sum(case["status"] == "SKIPPED" for suite in suites for case in suite["cases"])
+    total = sum(
+        suite["metrics"].get("Samples", len(suite["cases"]))
+        for suite in suites
+    )
+    passed = sum(
+        suite["metrics"].get(
+            "Successful",
+            sum(case["status"] == "PASSED" for case in suite["cases"]),
+        )
+        for suite in suites
+    )
+    failed = sum(
+        suite["metrics"].get(
+            "Errors",
+            sum(case["status"] == "FAILED" for case in suite["cases"]),
+        )
+        for suite in suites
+    )
+    skipped = sum(
+        sum(case["status"] == "SKIPPED" for case in suite["cases"])
+        for suite in suites
+    )
     not_run = sum(suite["status"] == "NOT RUN" for suite in suites)
     suite_cards = "".join(
         f'<div class="summary-card"><span>{html.escape(suite["name"])}</span>'
@@ -277,10 +335,14 @@ def main() -> None:
     newman_cases = _read_junit(args.newman_junit) if args.newman_junit else []
     jmeter_cases, jmeter_metrics = _read_jmeter(args.jmeter_jtl) if args.jmeter_jtl else ([], {})
 
+    jmeter_note = args.jmeter_note
+    if not args.jmeter_jtl and not jmeter_note:
+        jmeter_note = "JMeter result file was not provided."
+
     suites = [
         _suite("Playwright UI", playwright_cases, "No Playwright report was found." if not playwright_cases else ""),
         _suite("Postman / Newman API", newman_cases, args.newman_note or "Newman result file was not provided."),
-        _suite("JMeter performance", jmeter_cases, args.jmeter_note or "JMeter result file was not provided.", jmeter_metrics),
+        _suite("JMeter performance", jmeter_cases, jmeter_note, jmeter_metrics),
     ]
 
     timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
