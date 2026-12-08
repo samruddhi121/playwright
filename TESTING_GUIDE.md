@@ -93,6 +93,19 @@ python tools\generate_combined_report.py `
   --jmeter-jtl reports\jmeter-qa-results.jtl
 ```
 
+For a CI quality gate, add `--fail-on incomplete` when all three suites are
+required. The HTML report is still written, but the command exits non-zero if
+any suite fails, is skipped, or has no result file. Use `--fail-on failed` if
+missing suites are allowed but actual test failures should fail the job. The
+default `--fail-on none` only generates the report.
+
+The report shows each input file name and its last-modified time so you can
+spot stale results. Pass the exact Playwright, Newman, and JMeter files from
+the same run when comparing a release; otherwise the latest discovered
+Playwright report may be from an earlier run. JMeter reports also show the
+virtual-user count found in the result file. A one-user run validates the
+request flow, not capacity under load.
+
 For Newman, request its JUnit reporter:
 
 ```powershell

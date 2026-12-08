@@ -3,6 +3,7 @@ import csv
 import html
 import re
 import statistics
+import sys
 from collections import Counter
 import xml.etree.ElementTree as ET
 from datetime import datetime
@@ -93,6 +94,7 @@ def _percentile(values: list[float], percentile: float) -> float:
 def _read_jmeter(path: Path) -> tuple[list[dict], dict]:
     samples = []
     timestamps = []
+    virtual_users = set()
     groups = {}
     with path.open(newline="", encoding="utf-8-sig") as file:
         for row in csv.DictReader(file):
@@ -111,6 +113,9 @@ def _read_jmeter(path: Path) -> tuple[list[dict], dict]:
             if re.search(r"-\d+$", label):
                 continue
             samples.append(sample)
+            thread_name = (row.get("threadName") or "").strip()
+            if thread_name:
+                virtual_users.add(thread_name)
             groups.setdefault(label, []).append(sample)
 
     durations = [sample["duration"] for sample in samples]
@@ -123,6 +128,7 @@ def _read_jmeter(path: Path) -> tuple[list[dict], dict]:
         "Successful": passed,
         "Errors": failed,
         "Error rate": f"{(failed / len(samples) * 100):.2f}%" if samples else "N/A",
+        "Virtual users": len(virtual_users) if virtual_users else "N/A",
         "Average": f"{statistics.mean(durations):.2f}s" if durations else "N/A",
         "Median": f"{statistics.median(durations):.2f}s" if durations else "N/A",
         "95th percentile": f"{_percentile(durations, 0.95):.2f}s" if durations else "N/A",
@@ -165,8 +171,14 @@ def _suite(name: str, cases: list[dict], note: str = "", metrics: dict | None = 
         skipped = sum(case["status"] == "SKIPPED" for case in cases)
         status = "FAILED" if failed or metrics.get("Errors", 0) else ("SKIPPED" if skipped else "PASSED")
         if metrics.get("Samples"):
+            virtual_users = metrics.get("Virtual users")
+            user_context = (
+                f' from {virtual_users} virtual user{"s" if virtual_users != 1 else ""}'
+                if virtual_users != "N/A" and virtual_users is not None
+                else ""
+            )
             summary = (
-                f'{metrics["Samples"]} requests: {metrics["Errors"]} errors '
+                f'{metrics["Samples"]} requests{user_context}: {metrics["Errors"]} errors '
                 f'({metrics["Error rate"]}); average {metrics["Average"]}, '
                 f'p95 {metrics["95th percentile"]}, throughput {metrics["Throughput"]}.'
             )
@@ -187,6 +199,29 @@ def _status_class(status: str) -> str:
     }.get(status, "not-run")
 
 
+def _overall_status(suites: list[dict]) -> str:
+    if any(suite["status"] == "FAILED" for suite in suites):
+        return "FAILED"
+    if any(suite["status"] in {"NOT RUN", "SKIPPED"} for suite in suites):
+        return "INCOMPLETE"
+    return "PASSED"
+
+
+def _quality_gate_exit_code(overall: str, fail_on: str) -> int:
+    if fail_on == "failed":
+        return int(overall == "FAILED")
+    if fail_on == "incomplete":
+        return int(overall != "PASSED")
+    return 0
+
+
+def _source_note(path: Path | None) -> str:
+    if path is None:
+        return ""
+    modified = datetime.fromtimestamp(path.stat().st_mtime).astimezone()
+    return f"Source: {path.name}, last modified {modified:%Y-%m-%d %H:%M:%S %Z}."
+
+
 def _render_suite(suite: dict) -> str:
     metrics = "".join(
         f'<div class="metric"><span>{html.escape(str(key))}</span><strong>{html.escape(str(value))}</strong></div>'
@@ -199,7 +234,7 @@ def _render_suite(suite: dict) -> str:
             if case["details"] else ""
         )
         rows.append(
-            "<tr>"
+            f'<tr class="case-row" data-status="{_status_class(case["status"])}">'
             f'<td><strong>{html.escape(case["name"])}</strong>{details}</td>'
             f'<td><span class="badge {_status_class(case["status"])}">{html.escape(case["status"])}</span></td>'
             f'<td>{case["duration"]:.2f}s</td>'
@@ -219,12 +254,12 @@ def _render_suite(suite: dict) -> str:
 
 
 def _render_report(suites: list[dict], output: Path) -> None:
-    if any(suite["status"] == "FAILED" for suite in suites):
-        overall = "FAILED"
-    elif any(suite["status"] == "NOT RUN" for suite in suites):
-        overall = "INCOMPLETE"
-    else:
-        overall = "PASSED"
+    overall = _overall_status(suites)
+    decision = {
+        "FAILED": "Review failed checks before treating this run as healthy.",
+        "INCOMPLETE": "Some test suites were not run, so this report is incomplete.",
+        "PASSED": "All supplied test suites passed.",
+    }[overall]
     total = sum(
         suite["metrics"].get("Samples", len(suite["cases"]))
         for suite in suites
@@ -248,6 +283,7 @@ def _render_report(suites: list[dict], output: Path) -> None:
         for suite in suites
     )
     not_run = sum(suite["status"] == "NOT RUN" for suite in suites)
+    case_count = sum(len(suite["cases"]) for suite in suites)
     suite_cards = "".join(
         f'<div class="summary-card"><span>{html.escape(suite["name"])}</span>'
         f'<strong class="{_status_class(suite["status"])}">{html.escape(suite["status"])}</strong></div>'
@@ -262,56 +298,106 @@ def _render_report(suites: list[dict], output: Path) -> None:
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Combined QA Test Report</title>
 <style>
-:root {{ font-family: "Segoe UI", Arial, sans-serif; color: #172033; background: #f3f6fb; }}
+:root {{ color-scheme: light; font-family: "Segoe UI", Arial, sans-serif; color: #172033; background: #f3f6fb; }}
 * {{ box-sizing: border-box; }}
-body {{ margin: 0; padding: 32px 18px; }}
-main {{ max-width: 1180px; margin: auto; }}
-.hero {{ padding: 28px 32px; border-radius: 18px; color: white; background: linear-gradient(120deg,#14213d,#31558b); }}
-.hero h1 {{ margin: 0; font-size: clamp(24px,4vw,36px); }}
-.hero p {{ color: #d3def0; margin-bottom: 0; }}
-.overall {{ display: inline-block; margin-top: 16px; padding: 8px 14px; border: 1px solid #ffffff55; border-radius: 99px; font-weight: 700; }}
-.summary {{ display: grid; grid-template-columns: repeat(auto-fit,minmax(140px,1fr)); gap: 12px; margin: 18px 0; }}
-.summary-card,.suite {{ background: white; border: 1px solid #e4e9f1; border-radius: 14px; box-shadow: 0 5px 16px #18274b0a; }}
-.summary-card {{ padding: 16px; }} .summary-card span,.metric span {{ display: block; color: #68758a; font-size: 13px; }}
-.summary-card strong {{ display:block; margin-top:8px; font-size: 20px; }}
-.suite {{ margin: 16px 0; padding: 22px; }}
-.suite header {{ display:flex; justify-content:space-between; align-items:flex-start; gap:16px; }}
-.suite h2 {{ margin:0; font-size:20px; }} .suite header p {{ color:#68758a; margin:6px 0 0; }}
-.metrics {{ display:flex; flex-wrap:wrap; gap:10px; margin:14px 0; }}
-.metric {{ padding:10px 13px; min-width:125px; background:#f6f8fb; border-radius:10px; }}
-.metric strong {{ display:block; margin-top:4px; }}
-.badge {{ flex:0 0 auto; display:inline-block; padding:6px 11px; border-radius:99px; font-size:11px; font-weight:800; }}
+body {{ margin: 0; padding: 36px 20px; background: radial-gradient(ellipse at top left,#e5edfc 0,transparent 36%),#f4f6fa; }}
+main {{ max-width: 1220px; margin: auto; }}
+.eyebrow {{ margin: 0 0 10px; color: #a9c5ff; font-size: 11px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }}
+.hero {{ position: relative; overflow: hidden; padding: 34px 38px; border: 1px solid #253e68; border-radius: 20px; color: white; background: linear-gradient(115deg,#101b31,#1c3c68 62%,#27568d); box-shadow: 0 18px 42px #162b4b24; }}
+.hero:after {{ position: absolute; right: -80px; bottom: -180px; width: 420px; height: 420px; border: 1px solid #ffffff18; border-radius: 50%; box-shadow: 0 0 0 34px #ffffff08,0 0 0 68px #ffffff06; content: ""; }}
+.hero h1 {{ position: relative; z-index: 1; margin: 0; font-size: clamp(27px,4vw,40px); letter-spacing: -.035em; }}
+.hero p {{ position: relative; z-index: 1; max-width: 680px; color: #d4e0f3; line-height: 1.55; }}
+.generated {{ margin: 12px 0 0; color: #afc5e5 !important; font-size: 13px; }}
+.overall {{ position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 8px; margin-top: 8px; padding: 8px 13px; border: 1px solid #ffffff42; border-radius: 99px; color: white; background: #ffffff12; font-size: 12px; font-weight: 800; letter-spacing: .06em; }}
+.overall:before {{ width: 8px; height: 8px; border-radius: 50%; background: currentColor; content: ""; }}
+.summary {{ display: grid; grid-template-columns: repeat(auto-fit,minmax(145px,1fr)); gap: 12px; margin: 20px 0; }}
+.summary-card,.suite {{ background: #fff; border: 1px solid #e3e8f0; border-radius: 15px; box-shadow: 0 7px 22px #172b4d0a; }}
+.summary-card {{ min-height: 94px; padding: 17px 18px; }}
+.summary-card span,.metric span {{ display: block; color: #718096; font-size: 12px; font-weight: 650; }}
+.summary-card strong {{ display:block; margin-top:10px; color: #1d2b42; font-size: 23px; letter-spacing: -.025em; }}
+.summary-card strong.passed,.summary-card strong.failed,.summary-card strong.skipped,.summary-card strong.not-run {{ display: inline-block; margin-top: 11px; font-size: 12px; }}
+.suite {{ margin: 16px 0; padding: 24px; }}
+.suite header {{ display:flex; justify-content:space-between; align-items:flex-start; gap:16px; padding-bottom: 16px; border-bottom: 1px solid #edf0f5; }}
+.suite h2 {{ margin:0; color: #1b2b44; font-size:21px; letter-spacing: -.02em; }}
+.suite header p {{ max-width: 850px; color:#68758a; margin:7px 0 0; font-size: 13px; line-height: 1.55; }}
+.metrics {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px; margin:16px 0; }}
+.metric {{ padding:12px 14px; border: 1px solid #edf0f5; background:linear-gradient(145deg,#fafbfd,#f5f7fb); border-radius:11px; }}
+.metric strong {{ display:block; margin-top:6px; color: #25344d; font-size: 17px; }}
+.badge {{ flex:0 0 auto; display:inline-flex; align-items:center; gap:6px; padding:7px 11px; border-radius:99px; font-size:11px; font-weight:800; letter-spacing:.035em; }}
 .passed {{ color:#087443; background:#e1f6eb; }} .failed {{ color:#ad263d; background:#fde8ec; }}
 .skipped {{ color:#95600a; background:#fff3d6; }} .not-run,.incomplete {{ color:#2456a6; background:#e7efff; }}
-.table-wrap {{ overflow-x:auto; }} table {{ width:100%; border-collapse:collapse; }}
-th {{ text-align:left; color:#536177; background:#f5f7fb; font-size:12px; text-transform:uppercase; }}
-th,td {{ padding:12px; border-bottom:1px solid #edf0f5; vertical-align:top; }}
-td:last-child {{ white-space:nowrap; }} details {{ margin-top:8px; color:#a52c40; font-size:12px; }}
-summary {{ cursor:pointer; font-weight:600; }} pre {{ max-height:260px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; padding:12px; background:#fff5f6; border-radius:8px; }}
-.empty {{ padding:16px; color:#68758a; }} footer {{ text-align:center; color:#8994a6; font-size:12px; padding:14px; }}
-@media(max-width:600px) {{ body {{padding:14px 10px}} .suite {{padding:15px}} .hero {{padding:22px}} }}
+.report-tools {{ display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:18px 0; padding:14px 16px; border:1px solid #e3e8f0; border-radius:13px; background:#fff; }}
+.report-tools label {{ color:#4b5a70; font-size:12px; font-weight:750; }}
+.report-tools input,.report-tools select {{ min-height:38px; padding:8px 11px; border:1px solid #d6deea; border-radius:8px; color:#23334c; background:#fff; font:inherit; }}
+.report-tools input {{ flex:1 1 240px; }}
+.report-tools input:focus,.report-tools select:focus {{ outline:3px solid #b9d1ff; border-color:#4c7dd0; }}
+#visible-count {{ margin-left:auto; color:#718096; font-size:12px; }}
+.table-wrap {{ overflow-x:auto; border:1px solid #edf0f5; border-radius:10px; }}
+table {{ width:100%; border-collapse:collapse; }}
+th {{ text-align:left; color:#68758a; background:#f7f9fc; font-size:10px; letter-spacing:.08em; text-transform:uppercase; }}
+th,td {{ padding:13px 14px; border-bottom:1px solid #edf0f5; vertical-align:top; }}
+tbody tr:last-child td {{ border-bottom:0; }} tbody tr:hover {{ background:#fafcff; }}
+td strong {{ color:#2c3b52; font-size:13px; font-weight:650; overflow-wrap:anywhere; }}
+td:last-child {{ color:#526177; white-space:nowrap; font-variant-numeric:tabular-nums; }}
+details {{ margin-top:8px; color:#a52c40; font-size:12px; }}
+summary {{ cursor:pointer; font-weight:700; }} pre {{ max-height:260px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; padding:12px; color:#75404a; background:#fff5f6; border:1px solid #fae3e7; border-radius:8px; }}
+.empty {{ padding:16px; color:#68758a; }} footer {{ text-align:center; color:#8994a6; font-size:12px; padding:22px 14px; }}
+@media(max-width:600px) {{ body {{padding:16px 10px}} .suite {{padding:16px}} .hero {{padding:24px 21px}} .suite header {{flex-direction:column}} #visible-count {{margin-left:0}} th,td {{padding:10px}} }}
 </style>
 </head>
 <body><main>
-<div class="hero"><h1>Combined QA Test Report</h1>
-<p>Playwright UI tests, Postman API checks, and JMeter performance samples.</p>
-<p>Generated: {datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S %Z")}</p>
-<span class="overall">{html.escape(overall)}</span></div>
+<div class="hero"><p class="eyebrow">Quality engineering · test summary</p><h1>Combined QA report</h1>
+<p>One view of browser checks, API validation, and performance results.</p>
+<p class="generated">Generated {datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S %Z")}</p>
+<span class="overall {_status_class(overall)}">{html.escape(overall)}</span></div>
 <div class="summary">
-<div class="summary-card"><span>Test cases / samples</span><strong>{total}</strong></div>
+<div class="summary-card"><span>Completed checks / samples</span><strong>{total}</strong></div>
 <div class="summary-card"><span>Passed</span><strong class="passed">{passed}</strong></div>
 <div class="summary-card"><span>Failed</span><strong class="failed">{failed}</strong></div>
 <div class="summary-card"><span>Skipped</span><strong class="skipped">{skipped}</strong></div>
 <div class="summary-card"><span>Suites not run</span><strong class="not-run">{not_run}</strong></div>
 {suite_cards}
 </div>
+<div class="report-tools" role="search">
+<label for="report-search">Find a check</label>
+<input id="report-search" type="search" placeholder="Search test or sampler name..." autocomplete="off">
+<label for="status-filter">Status</label>
+<select id="status-filter"><option value="">All statuses</option><option value="failed">Failed</option><option value="passed">Passed</option><option value="skipped">Skipped</option></select>
+<span id="visible-count" aria-live="polite"></span>
+</div>
+<aside class="report-tools" aria-label="Run interpretation"><strong>{html.escape(decision)}</strong>
+<span id="empty-results" class="empty" hidden>No results match these filters.</span></aside>
 {sections}
-<footer>Generated locally from available test result files.</footer>
-</main></body></html>"""
+<footer>Generated locally from available test result files. Performance samples and functional test cases are shown together; interpret their counts separately.</footer>
+</main><script>
+(() => {{
+  const rows = Array.from(document.querySelectorAll(".case-row"));
+  const search = document.getElementById("report-search");
+  const status = document.getElementById("status-filter");
+  const count = document.getElementById("visible-count");
+  const empty = document.getElementById("empty-results");
+  const update = () => {{
+    const query = search.value.trim().toLowerCase();
+    const selectedStatus = status.value;
+    let visible = 0;
+    rows.forEach((row) => {{
+      const matches = row.textContent.toLowerCase().includes(query)
+        && (!selectedStatus || row.dataset.status === selectedStatus);
+      row.hidden = !matches;
+      if (matches) visible += 1;
+    }});
+    count.textContent = `${{visible}} of ${{rows.length}} checks shown`;
+    empty.hidden = visible !== 0 || rows.length === 0;
+  }};
+  search.addEventListener("input", update);
+  status.addEventListener("change", update);
+  update();
+}})();
+</script></body></html>"""
     output.write_text(report, encoding="utf-8")
 
 
-def main() -> None:
+def main() -> int:
     parser = argparse.ArgumentParser(description="Combine Playwright, Newman, and JMeter results into one HTML report.")
     parser.add_argument("--playwright-html", type=Path, help="Existing Playwright HTML report.")
     parser.add_argument("--playwright-junit", type=Path, help="Pytest JUnit XML report.")
@@ -320,28 +406,46 @@ def main() -> None:
     parser.add_argument("--newman-note", default="", help="Reason Newman results are not available.")
     parser.add_argument("--jmeter-note", default="", help="Reason JMeter results are not available.")
     parser.add_argument("--output", type=Path, help="Output HTML path.")
+    parser.add_argument(
+        "--fail-on",
+        choices=("none", "failed", "incomplete"),
+        default="none",
+        help="Return a non-zero exit code for failed suites or incomplete reports.",
+    )
     args = parser.parse_args()
 
     playwright_cases = []
+    playwright_source = None
     if args.playwright_junit:
         playwright_cases = _read_junit(args.playwright_junit)
+        playwright_source = args.playwright_junit
     elif args.playwright_html:
         playwright_cases = _read_playwright_html(args.playwright_html)
+        playwright_source = args.playwright_html
     else:
         available_reports = sorted(REPORTS_DIR.glob("playwright_automation_report_*.html"))
         if available_reports:
-            playwright_cases = _read_playwright_html(available_reports[-1])
+            playwright_source = available_reports[-1]
+            playwright_cases = _read_playwright_html(playwright_source)
 
     newman_cases = _read_junit(args.newman_junit) if args.newman_junit else []
     jmeter_cases, jmeter_metrics = _read_jmeter(args.jmeter_jtl) if args.jmeter_jtl else ([], {})
 
-    jmeter_note = args.jmeter_note
+    jmeter_note = args.jmeter_note or _source_note(args.jmeter_jtl)
     if not args.jmeter_jtl and not jmeter_note:
         jmeter_note = "JMeter result file was not provided."
 
     suites = [
-        _suite("Playwright UI", playwright_cases, "No Playwright report was found." if not playwright_cases else ""),
-        _suite("Postman / Newman API", newman_cases, args.newman_note or "Newman result file was not provided."),
+        _suite(
+            "Playwright UI",
+            playwright_cases,
+            _source_note(playwright_source) if playwright_cases else "No Playwright report was found.",
+        ),
+        _suite(
+            "Postman / Newman API",
+            newman_cases,
+            args.newman_note or _source_note(args.newman_junit) or "Newman result file was not provided.",
+        ),
         _suite("JMeter performance", jmeter_cases, jmeter_note, jmeter_metrics),
     ]
 
@@ -350,7 +454,11 @@ def main() -> None:
     _render_report(suites, output)
     print(f"Combined report: {output}")
     print("Suites: " + ", ".join(f"{suite['name']}={suite['status']}" for suite in suites))
+    exit_code = _quality_gate_exit_code(_overall_status(suites), args.fail_on)
+    if exit_code:
+        print(f"Quality gate failed (--fail-on {args.fail_on}).")
+    return exit_code
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
