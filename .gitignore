@@ -4,3 +4,4 @@ __pycache__/
 reports/
 scratch/
 /performance-tests/jmeter/jmeter.local.properties
+/performance-tests/jmeter/jmeter.accounts.csv

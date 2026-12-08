@@ -1,7 +1,6 @@
-# Copy this file to jmeter.local.properties and enter approved QA test credentials.
-# jmeter.local.properties is ignored by Git.
-adminEmail=
-adminPassword=
+# Copy this file to jmeter.local.properties.
+# Store credentials in jmeter.accounts.csv, never in this properties file.
+accountsFile=performance-tests\\jmeter\\jmeter.accounts.csv
 
 # Optional overrides; defaults are the approved QA baseline.
 baseHost=dbtm-qa-admin.poweredsportstech.com

@@ -7,7 +7,7 @@ read-only trainee-list request discovered from that application.
 
 HTTP sends account credentials and session cookies without transport
 encryption. Use the HTTP JMeter plan only for the specifically approved,
-isolated QA environment and a dedicated test account. Do not use this setup on
+isolated QA environment and dedicated QA test accounts. Do not use this setup on
 production, public networks, or shared accounts. The Postman collection still
 requires HTTPS.
 
@@ -37,9 +37,9 @@ newman run api-tests\qa-readonly.postman_collection.json `
   --env-var "adminPassword=$env:QA_ADMIN_PASSWORD"
 ```
 
-In CI, configure `QA_ADMIN_EMAIL` and `QA_ADMIN_PASSWORD` as repository or
-pipeline secrets. Run this functional check and the Playwright smoke suite on
-normal builds; schedule JMeter separately for an approved QA test window.
+Only after valid QA HTTPS is available, configure `QA_ADMIN_EMAIL` and
+`QA_ADMIN_PASSWORD` as protected CI secrets. Never send these credentials over
+HTTP from a hosted runner.
 
 ## JMeter
 
@@ -54,23 +54,38 @@ delete data.
    `C:\Users\samru\AppData\Local\Programs\JMeter\bin\jmeter.bat -v`.
 2. Copy `performance-tests/jmeter/jmeter.local.properties.example` to
    `performance-tests/jmeter/jmeter.local.properties`.
-3. Enter the dedicated QA test-account credentials in the local copy. Keep
-   this file local and do not commit or share it.
-4. Run this baseline only during an approved QA test window:
+3. If you have an older local properties file with `adminEmail` and
+   `adminPassword`, the runner migrates those values into a Git-ignored,
+   one-account CSV without printing them. For a fresh setup or multi-user run,
+   copy `performance-tests/jmeter/jmeter.accounts.csv.example` to
+   `performance-tests/jmeter/jmeter.accounts.csv` and replace the placeholders
+   with one unique QA account per virtual user. Use no header row and never
+   commit or share the local file.
+4. From the project folder, run a one-user, one-minute check:
 
    ```powershell
-   $runId = Get-Date -Format yyyyMMdd-HHmmss
-   jmeter -q performance-tests\jmeter\jmeter.local.properties -n `
-     -t performance-tests\jmeter\qa-trainee-list.jmx `
-     -l "reports\jmeter-qa-$runId.jtl" `
-     -e -o "reports\jmeter-qa-html-$runId"
+   .\tools\run_jmeter_qa.ps1
    ```
 
-The approved baseline defaults to 10 users, a 60-second ramp-up, and a 5-minute
-duration. Results go under the ignored `reports/` folder. Review error rate,
-throughput, and response-time percentiles against your service-level targets
-before increasing load. No latency pass threshold is configured because none
-was provided. Stop the run if the QA environment becomes unstable.
+The script generates a unique run ID, validates that there is a unique account
+for every virtual user, and opens the JMeter and combined HTML reports. To run
+the approved 10-user baseline, first confirm an approved QA test window and
+provide 10 unique accounts, then run:
+
+```powershell
+.\tools\run_jmeter_qa.ps1 -Threads 10 -RampSeconds 60 -DurationSeconds 300
+```
+
+Set `-Threads` to the number of unique account rows you have. Results go under
+the ignored `reports/` folder. Review error rate, throughput, and response-time
+percentiles against agreed service-level targets; no latency threshold is
+configured because none was provided. Stop the run if the QA environment
+becomes unstable.
+
+For CI, keep the account CSV in a protected secret and use a manual,
+environment-approved QA workflow. Do not send login credentials over HTTP
+from a hosted runner; only enable authenticated CI tests once valid HTTPS is
+available.
 
 ## One combined HTML report
 
