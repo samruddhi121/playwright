@@ -2,6 +2,7 @@ from datetime import datetime
 from playwright.sync_api import Page, expect
 from utils.test_data import BASE_URL, USERS
 import os
+import re
 from pathlib import Path
 from openpyxl import load_workbook
 import random
@@ -20,7 +21,7 @@ def test_add_trainee_type_1(
 ) -> None:
 
     run_id = _unique_name_suffix()
-    first_name = "Joining"
+    first_name = f"Joining{''.join(random.choices(string.ascii_letters, k=8))}"
     last_name = "Code"
     display_name = f"Joining Code QA {run_id}"
 
@@ -46,7 +47,7 @@ def test_add_trainee_type_1(
         mobile=mobile
     )
 
-    trainee_page.expect_trainee_saved()
+    trainee_page.expect_trainee_saved(first_name)
 
 
 def test_add_trainee_from_trainee_list(
@@ -55,7 +56,7 @@ def test_add_trainee_from_trainee_list(
 ) -> None:
 
     run_id = _unique_name_suffix()
-    first_name = "Trainee"
+    first_name = f"Trainee{''.join(random.choices(string.ascii_letters, k=8))}"
     last_name = "List"
     display_name = f"Trainee List QA {run_id}"
 
@@ -81,7 +82,7 @@ def test_add_trainee_from_trainee_list(
         mobile=mobile
     )
 
-    trainee_page.expect_trainee_saved()
+    trainee_page.expect_trainee_saved(first_name)
 
 
 def test_add_trainee_type_3_bulk_upload(page: Page, pytestconfig):
@@ -120,15 +121,17 @@ def test_add_trainee_type_3_bulk_upload(page: Page, pytestconfig):
         ).click()
         page.wait_for_timeout(2000)
 
-        page.get_by_role(
+        download_template_button = page.get_by_role(
             "button",
-            name=" Download Template"
-        ).click()
+            name=re.compile(r"Download Template", re.IGNORECASE),
+        )
+        expect(download_template_button.first).to_be_visible(timeout=15000)
+        download_template_button.first.click()
 
         page.get_by_role(
             "textbox",
             name="Enter number of trainees"
-        ).click()
+        ).first.click()
 
         page.get_by_role(
         "textbox",
@@ -155,8 +158,8 @@ def test_add_trainee_type_3_bulk_upload(page: Page, pytestconfig):
                 "#DownloadTemplateContentId"
             ).get_by_role(
                 "button",
-                name=" Download Template"
-            ).click()
+                name=re.compile(r"Download Template", re.IGNORECASE),
+            ).first.click()
 
         download = download_info.value
 

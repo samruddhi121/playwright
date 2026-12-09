@@ -43,10 +43,12 @@ HTTP from a hosted runner.
 
 ## JMeter
 
-The JMeter plan is deliberately read-only. Each virtual user signs in once,
-loads the trainee-list page to obtain its centre code, then repeatedly posts
-the list filters with a 1–3 second think time. It does not create, update, or
-delete data.
+The JMeter plans are deliberately read-only. By default, each virtual user
+signs in once, loads the trainee-list page to obtain its centre code, then
+repeatedly posts the list filters with a 1–3 second think time. The optional
+trainer scenario signs in with a dedicated trainer account and repeatedly
+loads the trainer-list page. Neither scenario creates, updates, or deletes
+data.
 
 1. Apache JMeter 5.6.3 is installed locally. Open a new PowerShell window and
    verify it with `jmeter -v`. If the command is not yet available in the
@@ -66,6 +68,21 @@ delete data.
    ```powershell
    .\tools\run_jmeter_qa.ps1
    ```
+
+To run the read-only trainer-list scenario, put a dedicated trainer QA
+account in the first row of the ignored CSV, then run:
+
+```powershell
+.\tools\run_jmeter_qa.ps1 -Scenario trainer
+```
+
+For multiple trainer virtual users, provide one unique trainer account per
+thread. The trainer scenario uses
+`performance-tests/jmeter/qa-trainer-list.jmx`; it does not create or update
+trainer records. A successful response must contain the **Add Trainer** control,
+so a permissions or route mismatch fails visibly instead of being counted as
+a valid trainer-list sample. Do not copy credentials from codegen recordings
+into tracked files or chat.
 
 The script generates a unique run ID, validates that there is a unique account
 for every virtual user, and opens the JMeter and combined HTML reports. To run
@@ -139,3 +156,18 @@ Run the browser smoke suite with:
 ```powershell
 python -m pytest -m smoke tests\test_smoke.py
 ```
+
+Run trainer-module tests with:
+
+```powershell
+python -m pytest -m trainer tests\test_trainer.py
+```
+
+The trainer-list check is read-only. The form/create checks create one trainer
+joining code if none is available; the create test also adds a uniquely named
+QA trainer record. These records are not deleted. Run these checks only
+against the approved QA environment.
+
+The trainee creation, bulk-upload, and free-registration tests also create QA
+trainee records and do not clean them up. Free registration requires an
+available trainee joining code.

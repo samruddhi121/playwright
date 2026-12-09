@@ -8,6 +8,7 @@ from pages.login_page import LoginPage
 from pages.dashboard_page import DashboardPage
 from pages.trainee_page import TraineePage
 from pages.batch_page import BatchPage
+from pages.trainer_page import TrainerPage
 from utils.test_data import USERS
 # Store test results throughout the current pytest session.
 test_results = []
@@ -126,6 +127,9 @@ def trainee_page(page: Page) -> TraineePage:
 def batch_page(page: Page) -> BatchPage:
     return BatchPage(page)
 
+@pytest.fixture
+def trainer_page(page: Page) -> TrainerPage:
+    return TrainerPage(page)
 
 
 @pytest.fixture

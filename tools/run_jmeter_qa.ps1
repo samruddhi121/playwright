@@ -7,7 +7,10 @@ param(
     [int]$RampSeconds = 1,
 
     [ValidateRange(10, 3600)]
-    [int]$DurationSeconds = 60
+    [int]$DurationSeconds = 60,
+
+    [ValidateSet("trainee", "trainer")]
+    [string]$Scenario = "trainee"
 )
 
 $ErrorActionPreference = "Stop"
@@ -17,13 +20,21 @@ Set-Location -LiteralPath $projectRoot
 
 $propertiesFile = "performance-tests\jmeter\jmeter.local.properties"
 $accountsRelativePath = "performance-tests\jmeter\jmeter.accounts.csv"
-$testPlan = "performance-tests\jmeter\qa-trainee-list.jmx"
+$testPlan = if ($Scenario -eq "trainer") {
+    "performance-tests\jmeter\qa-trainer-list.jmx"
+} else {
+    "performance-tests\jmeter\qa-trainee-list.jmx"
+}
 
 if (-not (Test-Path -LiteralPath $propertiesFile -PathType Leaf)) {
     throw "Missing $propertiesFile. Copy it from the .example file and configure the QA host."
 }
 
 if (-not (Test-Path -LiteralPath $accountsRelativePath -PathType Leaf)) {
+    if ($Scenario -eq "trainer") {
+        throw "Trainer scenario requires a dedicated trainer QA account in $accountsRelativePath. Add it locally; legacy admin credentials are not used for this scenario."
+    }
+
     $legacyLines = Get-Content -LiteralPath $propertiesFile
     $emailLine = $legacyLines | Where-Object { $_ -match "^adminEmail=" } | Select-Object -First 1
     $passwordLine = $legacyLines | Where-Object { $_ -match "^adminPassword=" } | Select-Object -First 1
@@ -87,8 +98,8 @@ if (-not $jmeterPath) {
 }
 
 $runId = Get-Date -Format "yyyyMMdd-HHmmssfff"
-$jtlFile = "reports\jmeter-check-$runId.jtl"
-$dashboardFolder = "reports\jmeter-check-html-$runId"
+$jtlFile = "reports\jmeter-$Scenario-$runId.jtl"
+$dashboardFolder = "reports\jmeter-$Scenario-html-$runId"
 $dashboardFile = Join-Path $dashboardFolder "index.html"
 $combinedReport = "reports\combined_qa_report_$runId.html"
 
@@ -107,7 +118,7 @@ $jmeterArgs = @(
     "-o", $dashboardFolder
 )
 
-Write-Host "Starting JMeter with $Threads virtual user(s) for $DurationSeconds seconds."
+Write-Host "Starting the $Scenario scenario with $Threads virtual user(s) for $DurationSeconds seconds."
 Write-Host "Run ID: $runId"
 & $jmeterPath @jmeterArgs
 if ($LASTEXITCODE -ne 0) {

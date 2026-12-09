@@ -1,6 +1,7 @@
 import re
 
 from playwright.sync_api import Page, expect
+from utils.helper import accept_terms_dialog
 from utils.test_data import BASE_URL, USERS
 
 
@@ -93,21 +94,30 @@ class TraineePage:
         self.page.wait_for_load_state(
             "networkidle"
         )
+
+        self.page.locator("#SelectedParameter2").select_option(label="Available")
+        self.page.locator("#ShowDataId").click()
+        self.page.wait_for_load_state("networkidle")
+
     def get_first_joining_code(self) -> str:
-        first_row = self.page.locator("table tbody tr").first
-        expect(first_row).to_be_visible(timeout=30000)
+        rows = self.page.locator("table tbody tr")
+        for index in range(rows.count()):
+            row = rows.nth(index)
+            row_text = row.inner_text().strip().lower()
+            if (
+                not row_text
+                or "no data" in row_text
+                or "no matching" in row_text
+            ):
+                continue
 
-        gridcell = first_row.locator("td").first
-        joining_code = gridcell.inner_text()
+            joining_code = row.locator("td").first.inner_text().strip()
+            if joining_code:
+                return joining_code
 
-        joining_code = joining_code.strip()
-
-        if not joining_code:
-            raise RuntimeError(
-                "Joining code was not found."
-            )
-
-        return joining_code
+        raise RuntimeError(
+            "No available trainee joining code was found. Create one before running free registration."
+        )
 
     # ============================================================
     # TYPE 4 - FREE REGISTRATION
@@ -217,6 +227,7 @@ class TraineePage:
         self.page.wait_for_load_state(
             "domcontentloaded"
         )
+        expect(self.page.locator("#PersonTitle")).to_be_visible(timeout=15000)
 
 
     # ============================================================
@@ -699,44 +710,7 @@ class TraineePage:
     # ============================================================
 
     def accept_terms(self) -> None:
-
-        terms = self.page.locator(
-            "#IsTermsAndCondition"
-        )
-
-        terms.scroll_into_view_if_needed()
-
-        self.page.wait_for_timeout(
-            500
-        )
-
-        terms.click(
-            force=True
-        )
-
-        modal = self.page.locator(
-            "#AddTermsAndConditionsContentId"
-        )
-
-        modal.wait_for(
-            state="visible",
-            timeout=10000
-        )
-
-        agree_button = self.page.locator(
-            "#AcceptedTermsAndConditions"
-        )
-
-        agree_button.wait_for(
-            state="visible",
-            timeout=10000
-        )
-
-        agree_button.click()
-
-        self.page.wait_for_timeout(
-            500
-        )
+        accept_terms_dialog(self.page)
 
     # ============================================================
     # SAVE
@@ -825,26 +799,27 @@ class TraineePage:
     # SEARCH TRAINEE
     # ============================================================
 
-    def search_trainee(self, trainee_name: str) -> None:
+    def search_trainee(self, search_term: str) -> None:
         search_box = self.page.locator("#DataTables_SearchById")
 
         expect(search_box).to_be_visible(timeout=15000)
 
         search_box.click()
         search_box.fill("")
-        search_box.press_sequentially(trainee_name, delay=50)
+        search_box.press_sequentially(search_term, delay=50)
 
         self.page.locator("#DataTables_SearchButton").click()
 
         self.page.wait_for_timeout(3000)
 
-    def expect_trainee_saved(self) -> None:
-        expect(
-            self.page.locator(".alert-success").first
-        ).to_be_visible(timeout=15000)
+    def expect_trainee_saved(self, search_term: str) -> None:
+        self.page.goto(f"{BASE_URL}dbtmtraineedetails/list")
+        self.page.wait_for_load_state("domcontentloaded")
+        self.search_trainee(search_term)
+        self.expect_trainee_exists(search_term)
 
-    def expect_trainee_exists(self, trainee_name: str) -> None:
-        trainee = self.page.get_by_text(trainee_name, exact=False).first
+    def expect_trainee_exists(self, search_term: str) -> None:
+        trainee = self.page.get_by_text(search_term, exact=False).first
 
         expect(trainee).to_be_visible(timeout=15000)
 

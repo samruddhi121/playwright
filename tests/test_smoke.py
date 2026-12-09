@@ -84,6 +84,10 @@ def test_add_trainee_page_opens(
     logged_in_page.locator(
         'a[href="/DBTMTraineeDetails/TraineeRegistration"]'
     ).click()
+    expect(logged_in_page).to_have_url(
+        re.compile(r"/DBTMTraineeDetails/TraineeRegistration$", re.IGNORECASE),
+        timeout=20000,
+    )
     expect(
         logged_in_page.get_by_role("textbox", name=re.compile(r"First Name", re.IGNORECASE))
     ).to_be_visible(timeout=15000)
