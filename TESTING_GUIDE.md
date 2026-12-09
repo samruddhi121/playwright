@@ -171,3 +171,44 @@ against the approved QA environment.
 The trainee creation, bulk-upload, and free-registration tests also create QA
 trainee records and do not clean them up. Free registration requires an
 available trainee joining code.
+
+## Centre registration
+
+Run the centre-registration suite with:
+
+```powershell
+python -m pytest -m centre tests\test_centre_registration.py
+```
+
+The non-mutating checks cover the admin Add Centre form, the public
+Device/Centre Registration tab, and rejection of an unknown device code.
+The empty-submit and valid-device-code checks are also opt-in because they
+submit a form or interact with a code that may be reserved by the application.
+The valid-code check requires an unused QA code in
+`PLAYWRIGHT_CENTRE_PUBLIC_DEVICE_CODE`.
+
+Admin centre tests require a superadmin account, separate from the regular
+admin account used by the rest of the suite. Configure it locally using
+`PLAYWRIGHT_CENTRE_ADMIN_EMAIL` and `PLAYWRIGHT_CENTRE_ADMIN_PASSWORD`; tests
+skip when either value is missing. Do not copy credentials from the codegen
+recording into the repository.
+
+Two end-to-end checks create persistent QA data and consume their device
+codes. All four QA-mutating checks are skipped unless explicitly enabled. Set
+separate unused codes for `PLAYWRIGHT_CENTRE_ADMIN_DEVICE_CODE` and
+`PLAYWRIGHT_CENTRE_PUBLIC_DEVICE_CODE`, then opt in for that run:
+
+```powershell
+$env:PLAYWRIGHT_CENTRE_ADMIN_DEVICE_CODE = "<unused-admin-device-code>"
+$env:PLAYWRIGHT_CENTRE_PUBLIC_DEVICE_CODE = "<unused-public-device-code>"
+$env:PLAYWRIGHT_CENTRE_ADMIN_EMAIL = "<superadmin-email>"
+$env:PLAYWRIGHT_CENTRE_ADMIN_PASSWORD = "<superadmin-password>"
+$env:PLAYWRIGHT_RUN_CENTRE_MUTATION_TESTS = "1"
+python -m pytest -m centre tests\test_centre_registration.py
+```
+
+The country, region, and city defaults follow the QA data used in the
+recording. Override them with `PLAYWRIGHT_CENTRE_COUNTRY`,
+`PLAYWRIGHT_CENTRE_REGION`, and `PLAYWRIGHT_CENTRE_CITY` if needed. Do not
+reuse a device serial code between the two successful registration tests or
+run them against production.

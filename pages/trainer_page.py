@@ -156,14 +156,16 @@ class TrainerPage:
         self.page.get_by_role("button", name="Save & Close").click()
         wait_for_page_load(self.page)
 
-    def expect_trainer_exists(self, email: str) -> None:
+    def expect_trainer_exists(self, search_term: str) -> None:
         expect(self.page).to_have_url(
             re.compile(r"generaltrainermaster/list", re.IGNORECASE),
             timeout=20000,
         )
         search_box = self.page.locator("#DataTables_SearchById")
         expect(search_box).to_be_visible(timeout=15000)
-        search_box.fill(email)
+        search_box.fill(search_term)
         self.page.locator("#DataTables_SearchButton").click()
         wait_for_page_load(self.page)
-        expect(self.page.get_by_text(email, exact=True).first).to_be_visible(timeout=15000)
+        expect(
+            self.page.get_by_text(search_term, exact=False).first
+        ).to_be_visible(timeout=15000)

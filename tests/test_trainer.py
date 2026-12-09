@@ -1,4 +1,6 @@
 import re
+import random
+import string
 from uuid import uuid4
 
 import pytest
@@ -37,10 +39,11 @@ def test_add_trainer_creates_record(
     run_id = uuid4().hex[:10]
     mobile = f"9{int(run_id, 16) % 1_000_000_000:09d}"
     email = f"qa.trainer.{run_id}@example.com"
+    first_name = f"QA{''.join(random.choices(string.ascii_uppercase, k=8))}"
 
     trainer_page.open_list()
     trainer_page.add_trainer(
-        first_name="QA",
+        first_name=first_name,
         last_name=f"Trainer{run_id}",
         email=email,
         mobile=mobile,
@@ -50,4 +53,4 @@ def test_add_trainer_creates_record(
         re.compile(r"generaltrainermaster/list", re.IGNORECASE),
         timeout=20000,
     )
-    trainer_page.expect_trainer_exists(email)
+    trainer_page.expect_trainer_exists(first_name)

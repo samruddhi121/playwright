@@ -10,6 +10,8 @@ def wait_for_page_load(page: Page) -> None:
 
 def accept_terms_dialog(page: Page) -> None:
     terms = page.locator("#IsTermsAndCondition")
+    expect(terms).to_be_visible(timeout=10000)
+    expect(terms).to_be_enabled(timeout=10000)
     terms.scroll_into_view_if_needed()
 
     if not terms.is_checked():

@@ -1,4 +1,5 @@
 import html
+import os
 from pathlib import Path
 from datetime import datetime
 
@@ -9,6 +10,7 @@ from pages.dashboard_page import DashboardPage
 from pages.trainee_page import TraineePage
 from pages.batch_page import BatchPage
 from pages.trainer_page import TrainerPage
+from pages.centre_registration_page import CentreRegistrationPage
 from utils.test_data import USERS
 # Store test results throughout the current pytest session.
 test_results = []
@@ -130,6 +132,25 @@ def batch_page(page: Page) -> BatchPage:
 @pytest.fixture
 def trainer_page(page: Page) -> TrainerPage:
     return TrainerPage(page)
+
+@pytest.fixture
+def centre_registration_page(page: Page) -> CentreRegistrationPage:
+    return CentreRegistrationPage(page)
+
+@pytest.fixture
+def centre_admin_page(page: Page) -> Page:
+    email = os.getenv("PLAYWRIGHT_CENTRE_ADMIN_EMAIL", "").strip()
+    password = os.getenv("PLAYWRIGHT_CENTRE_ADMIN_PASSWORD", "")
+    if not email or not password:
+        pytest.skip(
+            "Set PLAYWRIGHT_CENTRE_ADMIN_EMAIL and "
+            "PLAYWRIGHT_CENTRE_ADMIN_PASSWORD for centre-admin tests."
+        )
+
+    login_page = LoginPage(page)
+    login_page.goto()
+    login_page.login(email, password, remember_me=False)
+    return page
 
 
 @pytest.fixture

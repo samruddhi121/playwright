@@ -902,6 +902,14 @@ class TraineePage:
         )
 
         upload_button.click()
+        upload_dialog = self.page.locator("#TraineeContentId")
+        expect(upload_dialog).to_be_visible(timeout=15000)
+        expect(
+            upload_dialog.get_by_role(
+                "button",
+                name=re.compile(r"Download Template", re.IGNORECASE),
+            )
+        ).to_be_visible(timeout=15000)
 
     # ============================================================
     # DOWNLOAD EXCEL TEMPLATE
@@ -911,6 +919,17 @@ class TraineePage:
         self,
         trainee_count: int = 2
     ) -> str:
+
+        upload_dialog = self.page.locator("#TraineeContentId")
+        download_template_button = upload_dialog.get_by_role(
+            "button",
+            name=re.compile(r"Download Template", re.IGNORECASE),
+        )
+        expect(download_template_button).to_be_visible(timeout=10000)
+        download_template_button.click()
+
+        template_dialog = self.page.locator("#DownloadTemplateContentId")
+        expect(template_dialog).to_be_visible(timeout=15000)
 
         # Enter number of trainees
         count_box = self.page.get_by_role(
@@ -950,12 +969,10 @@ class TraineePage:
         # Download template
         with self.page.expect_download() as download_info:
 
-            self.page.locator(
-                "#DownloadTemplateContentId"
-            ).get_by_role(
+            template_dialog.get_by_role(
                 "button",
-                name="Download Template"
-            ).click()
+                name=re.compile(r"Download Template", re.IGNORECASE),
+            ).first.click()
 
         download = download_info.value
 

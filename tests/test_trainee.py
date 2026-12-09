@@ -10,6 +10,8 @@ import string
 import uuid
 from datetime import date, timedelta
 
+from pages.trainee_page import TraineePage
+
 
 def _unique_name_suffix() -> str:
     return datetime.now().strftime("%Y%m%d-%H%M%S-%f")
@@ -87,46 +89,23 @@ def test_add_trainee_from_trainee_list(
 
 def test_add_trainee_type_3_bulk_upload(page: Page, pytestconfig):
         number_of_trainees = int(pytestconfig.getoption("--trainee-count"))
-        
-        page.goto(BASE_URL)
+        trainee_page = TraineePage(page)
+        trainee_page.login()
+        page.goto(f"{BASE_URL}dbtmtraineedetails/list", wait_until="networkidle")
+        expect(page.locator("table")).to_be_visible(timeout=15000)
+        trainee_page.open_upload_trainee()
 
-        page.get_by_role(
-            "textbox",
-            name="Email Address/Username *"
-        ).fill(USERS["admin"]["email"])
-
-        page.get_by_role(
-            "textbox",
-            name="Password *"
-        ).fill(USERS["admin"]["password"])
-
-        page.get_by_role(
-            "button",
-            name="Log In "
-        ).click()
-
-        page.get_by_role(
-            "link",
-            name=" Trainee Details "
-        ).click()
-
-        page.get_by_role(
-            "link",
-            name=" Trainees"
-        ).click()
-
-        page.get_by_role(
-            "link",
-            name=" Upload Trainee"
-        ).click()
-        page.wait_for_timeout(2000)
-
-        download_template_button = page.get_by_role(
+        download_template_button = page.locator(
+            "#TraineeContentId"
+        ).get_by_role(
             "button",
             name=re.compile(r"Download Template", re.IGNORECASE),
         )
-        expect(download_template_button.first).to_be_visible(timeout=15000)
-        download_template_button.first.click()
+        download_template_button.click()
+        page.locator("#DownloadTemplateContentId").wait_for(
+            state="visible",
+            timeout=15000,
+        )
 
         page.get_by_role(
             "textbox",
