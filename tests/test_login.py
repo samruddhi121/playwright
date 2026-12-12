@@ -9,12 +9,13 @@ USER = USERS["admin"]
 
 
 @pytest.mark.login
+@pytest.mark.public_smoke
 def test_login_form_visible_on_load(page: Page) -> None:
     login_page = LoginPage(page)
     login_page.goto()
     login_page.expect_login_page_visible()
 
-def test_login_success(page, login_page, dashboard_page):
+def test_login_success(login_page, dashboard_page):
     """Verify that valid credentials open the dashboard."""
     login_page.goto()
 
@@ -22,8 +23,6 @@ def test_login_success(page, login_page, dashboard_page):
         USERS["admin"]["email"],
         USERS["admin"]["password"]
     )
-
-    page.wait_for_timeout(3000)
 
     dashboard_page.expect_dashboard_visible()
    

@@ -1,0 +1,51 @@
+name: QA smoke checks
+
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  local-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install test dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Test report generation
+        run: python -m pytest tests/test_report_generator.py -q
+
+  public-smoke:
+    needs: local-checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PLAYWRIGHT_BASE_URL: ${{ vars.PLAYWRIGHT_PUBLIC_SMOKE_BASE_URL || 'http://dbtm-qa-admin.poweredsportstech.com/' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install test dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Install Chromium
+        run: python -m playwright install --with-deps chromium
+      - name: Validate public smoke target
+        run: |
+          python -c "import os; from urllib.parse import urlparse; u=urlparse(os.environ['PLAYWRIGHT_BASE_URL']); assert u.scheme in ('http', 'https') and u.hostname in ('dbtm-qa-admin.poweredsportstech.com', 'dbtm-stage-admin.poweredsportstech.com') and u.path in ('', '/'), 'Use only the approved QA or Preprod admin root URL'; assert not u.username and not u.password, 'Do not put credentials in the URL'; print('Public smoke target:', u.scheme + '://' + u.netloc)"
+      - name: Run anonymous non-mutating smoke tests
+        run: python -m pytest -m public_smoke -q

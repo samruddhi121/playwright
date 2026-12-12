@@ -3,6 +3,13 @@ import os
 environment= "qa"
 DEFAULT_BASE_URL = "http://dbtm-"+environment+"-admin.poweredsportstech.com/"
 BASE_URL = os.getenv("PLAYWRIGHT_BASE_URL", DEFAULT_BASE_URL).rstrip("/") + "/"
+QA_MUTATION_ALLOWED_BASE_URLS = frozenset(
+    {
+        "http://dbtm-qa-admin.poweredsportstech.com/",
+        "http://dbtm-stage-admin.poweredsportstech.com/",
+        "https://dbtm-stage-admin.poweredsportstech.com/",
+    }
+)
 BATCH_ACTIVITIES = tuple(
     activity.strip()
     for activity in os.getenv(

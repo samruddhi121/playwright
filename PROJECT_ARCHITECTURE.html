@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Playwright QA Automation - Project Architecture</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      font: 15px/1.5 "Segoe UI", Arial, sans-serif;
+      color: var(--vscode-foreground, #172033);
+      background: var(--vscode-editor-background, #f3f6fb);
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 28px; }
+    main { max-width: 1180px; margin: 0 auto; }
+    h1 { margin: 0 0 4px; font-size: clamp(1.7rem, 3vw, 2.4rem); }
+    .subtitle { margin: 0 0 20px; color: var(--vscode-descriptionForeground, #586579); }
+    .diagram {
+      overflow-x: auto;
+      border: 1px solid var(--vscode-widget-border, #cbd4e1);
+      border-radius: 14px;
+      padding: 14px;
+      background: var(--vscode-editorWidget-background, #fff);
+    }
+    svg { display: block; width: 100%; height: auto; }
+    .surface { fill: var(--vscode-editorWidget-background, #fff); }
+    .ink { fill: var(--vscode-foreground, #172033); }
+    .muted { fill: var(--vscode-descriptionForeground, #586579); }
+    .line { stroke: var(--vscode-widget-border, #aab6c7); }
+    .blue { fill: var(--vscode-charts-blue, #2878c7); }
+    .green { fill: var(--vscode-charts-green, #2c8a58); }
+    .orange { fill: var(--vscode-charts-orange, #c87920); }
+    .purple { fill: var(--vscode-charts-purple, #7955b3); }
+    .card { stroke-width: 1.5; }
+    .flow {
+      fill: none;
+      stroke: var(--vscode-descriptionForeground, #75849a);
+      stroke-width: 2.5;
+      marker-end: url(#arrow);
+    }
+    .section-title { font-size: 19px; font-weight: 700; }
+    .label { font-size: 14px; font-weight: 650; }
+    .detail { font-size: 12.5px; }
+    .eyebrow { font-size: 11px; font-weight: 700; letter-spacing: 1.2px; }
+    .notes {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 12px;
+      margin-top: 16px;
+    }
+    .note {
+      border: 1px solid var(--vscode-widget-border, #cbd4e1);
+      border-radius: 10px;
+      padding: 12px 14px;
+      background: var(--vscode-editorWidget-background, #fff);
+    }
+    .note strong { display: block; margin-bottom: 3px; }
+    .note p { margin: 0; color: var(--vscode-descriptionForeground, #586579); }
+    .runbook {
+      margin-top: 18px;
+      border: 1px solid var(--vscode-widget-border, #cbd4e1);
+      border-radius: 12px;
+      padding: 16px 18px;
+      background: var(--vscode-editorWidget-background, #fff);
+    }
+    .runbook h2 { margin: 0 0 8px; font-size: 1.25rem; }
+    .runbook p { color: var(--vscode-descriptionForeground, #586579); }
+    pre {
+      overflow-x: auto;
+      border-radius: 8px;
+      padding: 12px;
+      background: var(--vscode-textCodeBlock-background, #eef1f5);
+    }
+    @media (max-width: 650px) {
+      body { padding: 16px; }
+      .diagram { padding: 8px; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Playwright QA Automation</h1>
+  <p class="subtitle">How browser tests, API checks, performance runs, and reports fit together</p>
+
+  <div class="diagram">
+    <svg viewBox="0 0 760 760" role="img" aria-labelledby="diagram-title diagram-desc">
+      <title id="diagram-title">Playwright QA project architecture</title>
+      <desc id="diagram-desc">
+        Pytest and Playwright use page objects and shared utilities to test the QA or Preprod web application.
+        Postman and JMeter exercise separate read-only flows. Security smoke runs separately. Test evidence is collected into reports and screenshots.
+      </desc>
+      <defs>
+        <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+          <path d="M0,0 L10,5 L0,10 z" fill="#75849a"></path>
+        </marker>
+      </defs>
+
+      <rect x="115" y="24" width="530" height="100" rx="18" class="surface card" stroke="#2878c7"></rect>
+      <text x="380" y="51" text-anchor="middle" class="eyebrow blue">SYSTEM UNDER TEST</text>
+      <text x="380" y="78" text-anchor="middle" class="section-title ink">QA / Preprod Web Application</text>
+      <text x="380" y="101" text-anchor="middle" class="detail muted">Admin portal · server-rendered pages · authenticated XHR</text>
+
+      <text x="380" y="161" text-anchor="middle" class="detail muted">Three complementary ways to validate the application</text>
+      <path d="M380 124 V181" class="flow"></path>
+
+      <rect x="30" y="195" width="700" height="320" rx="18" class="surface card" stroke="#aab6c7"></rect>
+      <rect x="48" y="215" width="204" height="280" rx="14" class="surface card" stroke="#2878c7"></rect>
+      <rect x="48" y="215" width="204" height="8" rx="4" class="blue"></rect>
+      <text x="64" y="250" class="eyebrow blue">BROWSER TESTS</text>
+      <text x="64" y="278" class="section-title ink">Pytest +</text>
+      <text x="64" y="301" class="section-title ink">Playwright</text>
+      <text x="64" y="333" class="detail muted">Login, smoke, trainee,</text>
+      <text x="64" y="352" class="detail muted">trainer, centre, batch</text>
+      <text x="64" y="384" class="detail muted">Reusable pages/ objects</text>
+      <text x="64" y="403" class="detail muted">and utils/ helpers</text>
+      <text x="64" y="435" class="detail muted">Fixtures, assertions,</text>
+      <text x="64" y="454" class="detail muted">failure screenshots</text>
+      <text x="64" y="480" class="detail orange">Some tests create data</text>
+
+      <rect x="278" y="215" width="204" height="280" rx="14" class="surface card" stroke="#7955b3"></rect>
+      <rect x="278" y="215" width="204" height="8" rx="4" class="purple"></rect>
+      <text x="294" y="250" class="eyebrow purple">API WORKFLOW</text>
+      <text x="294" y="281" class="section-title ink">Postman</text>
+      <text x="294" y="315" class="detail muted">Login → trainee-list</text>
+      <text x="294" y="334" class="detail muted">page → list XHR</text>
+      <text x="294" y="367" class="detail muted">Read-only collection</text>
+      <text x="294" y="399" class="detail muted">HTTPS for credentials</text>
+      <text x="294" y="431" class="detail muted">Newman can produce</text>
+      <text x="294" y="450" class="detail muted">JUnit results</text>
+
+      <rect x="508" y="215" width="204" height="280" rx="14" class="surface card" stroke="#c87920"></rect>
+      <rect x="508" y="215" width="204" height="8" rx="4" class="orange"></rect>
+      <text x="524" y="250" class="eyebrow orange">PERFORMANCE</text>
+      <text x="524" y="281" class="section-title ink">Apache</text>
+      <text x="524" y="304" class="section-title ink">JMeter</text>
+      <text x="524" y="337" class="detail muted">Trainee/trainer list</text>
+      <text x="524" y="356" class="detail muted">HTTP scenarios</text>
+      <text x="524" y="389" class="detail muted">Read-only list-load</text>
+      <text x="524" y="408" class="detail muted">and latency checks</text>
+      <text x="524" y="441" class="detail muted">Read-only plans;</text>
+      <text x="524" y="460" class="detail muted">local account CSV</text>
+
+      <rect x="115" y="570" width="530" height="140" rx="18" class="surface card" stroke="#2c8a58"></rect>
+      <rect x="115" y="570" width="8" height="140" rx="4" class="green"></rect>
+      <text x="145" y="601" class="eyebrow green">TEST EVIDENCE</text>
+      <text x="145" y="630" class="section-title ink">Reports and artifacts</text>
+      <text x="145" y="655" class="detail muted">Playwright HTML summary + screenshots</text>
+      <text x="145" y="676" class="detail muted">JMeter JTL/HTML · Postman JUnit</text>
+      <rect x="440" y="590" width="180" height="82" rx="12" fill="#2c8a58" fill-opacity=".10" stroke="#2c8a58" stroke-opacity=".5"></rect>
+      <text x="530" y="619" text-anchor="middle" class="label ink">Combined QA report</text>
+      <text x="530" y="643" text-anchor="middle" class="detail muted">tools/generate_</text>
+      <text x="530" y="659" text-anchor="middle" class="detail muted">combined_report.py</text>
+
+      <path d="M157 515 V540 H380 V570" class="flow"></path>
+      <path d="M380 515 V570" class="flow"></path>
+      <path d="M603 515 V540 H380 V570" class="flow"></path>
+    </svg>
+  </div>
+
+  <div class="notes">
+    <section class="note">
+      <strong>Where to point tests</strong>
+      <p><code>PLAYWRIGHT_BASE_URL</code> selects the QA or approved Preprod application.</p>
+    </section>
+    <section class="note">
+      <strong>Important behavior</strong>
+      <p>Persistent-data Playwright tests are excluded by default and restricted to approved QA/Preprod roots. Postman and performance JMeter plans are read-only.</p>
+    </section>
+    <section class="note">
+      <strong>Security checks are separate</strong>
+      <p>Use <code>tools/run_security_smoke.ps1</code> for the low-volume unauthenticated HTTPS smoke; it is not a penetration test.</p>
+    </section>
+    <section class="note">
+      <strong>Where to learn more</strong>
+      <p>See <code>TESTING_GUIDE.md</code> for local setup, credentials, run commands, and environment cautions.</p>
+    </section>
+  </div>
+
+  <section class="runbook" aria-labelledby="run-tests">
+    <h2 id="run-tests">Run tests from PowerShell</h2>
+    <p>
+      This page is a project guide, not a command launcher. Set the Preprod URL
+      and required credentials in PowerShell first; the complete instructions
+      are in <code>TESTING_GUIDE.md</code>.
+    </p>
+    <pre><code>python -m pytest tests</code></pre>
+    <p>
+      The regular suite excludes persistent-data tests. After setting the local
+      Preprod URL and credentials, use this confirmation-gated command for the
+      full suite:
+    </p>
+    <pre><code>.\tools\run_preprod_tests.ps1</code></pre>
+    <p>
+      It creates records and asks for confirmation. Use only an approved
+      environment and dedicated accounts; prefer HTTPS.
+    </p>
+    <p><strong>Anonymous read-only smoke:</strong></p>
+    <pre><code>python -m pytest -m public_smoke</code></pre>
+  </section>
+
+</main>
+</body>
+</html>

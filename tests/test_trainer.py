@@ -32,6 +32,7 @@ def test_add_trainer_form_shows_required_fields(
 
 
 @pytest.mark.trainer
+@pytest.mark.qa_mutation
 def test_add_trainer_creates_record(
     logged_in_page: Page,
     trainer_page: TrainerPage,

@@ -1,4 +1,5 @@
 from datetime import datetime
+import pytest
 from playwright.sync_api import Page, expect
 from utils.test_data import BASE_URL, USERS
 import os
@@ -17,6 +18,7 @@ def _unique_name_suffix() -> str:
     return datetime.now().strftime("%Y%m%d-%H%M%S-%f")
 
 
+@pytest.mark.qa_mutation
 def test_add_trainee_type_1(
     page: Page,
     trainee_page
@@ -52,6 +54,7 @@ def test_add_trainee_type_1(
     trainee_page.expect_trainee_saved(first_name)
 
 
+@pytest.mark.qa_mutation
 def test_add_trainee_from_trainee_list(
     page: Page,
     trainee_page
@@ -87,6 +90,7 @@ def test_add_trainee_from_trainee_list(
     trainee_page.expect_trainee_saved(first_name)
 
 
+@pytest.mark.qa_mutation
 def test_add_trainee_type_3_bulk_upload(page: Page, pytestconfig):
         number_of_trainees = int(pytestconfig.getoption("--trainee-count"))
         trainee_page = TraineePage(page)
@@ -302,6 +306,7 @@ def test_add_trainee_type_3_bulk_upload(page: Page, pytestconfig):
                         <td><span class="badge {status_class}">{result["status"]}</span></td>
                     </tr>
             """
+@pytest.mark.qa_mutation
 def test_add_trainee_type_4_free_registration(
     page: Page,
     trainee_page

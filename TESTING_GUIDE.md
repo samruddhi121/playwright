@@ -1,9 +1,9 @@
-# API and performance test setup
+# API, performance, and security-smoke setup
 
 The current Playwright project targets the QA admin web application. Its list
 screens use authenticated MVC/XHR requests that return HTML, rather than a
-separate JSON REST API. The Postman and JMeter files here exercise the
-read-only trainee-list request discovered from that application.
+separate JSON REST API. The Postman and JMeter files exercise read-only
+application requests.
 
 HTTP sends account credentials and session cookies without transport
 encryption. Use the HTTP JMeter plan only for the specifically approved,
@@ -37,18 +37,26 @@ newman run api-tests\qa-readonly.postman_collection.json `
   --env-var "adminPassword=$env:QA_ADMIN_PASSWORD"
 ```
 
-Only after valid QA HTTPS is available, configure `QA_ADMIN_EMAIL` and
-`QA_ADMIN_PASSWORD` as protected CI secrets. Never send these credentials over
-HTTP from a hosted runner.
+Run authenticated Newman requests locally with credentials supplied through
+environment variables. The hosted workflow intentionally does not run
+authenticated API requests or receive these credentials.
 
 ## JMeter
+
+JMeter is primarily a load/performance and protocol-level test tool. It can
+simulate HTTP users, replay requests, check response codes/content/headers,
+and report latency, throughput, and errors. It is not a penetration-testing
+scanner and does not automatically find SQL injection or other
+vulnerabilities. The security smoke is a separate, low-volume, unauthenticated
+check—not a penetration test.
 
 The JMeter plans are deliberately read-only. By default, each virtual user
 signs in once, loads the trainee-list page to obtain its centre code, then
 repeatedly posts the list filters with a 1–3 second think time. The optional
 trainer scenario signs in with a dedicated trainer account and repeatedly
-loads the trainer-list page. Neither scenario creates, updates, or deletes
-data.
+loads the trainer-list page. Neither performance scenario creates, updates, or
+deletes data. The separate security smoke does not sign in and sends no
+credentials.
 
 1. Apache JMeter 5.6.3 is installed locally. Open a new PowerShell window and
    verify it with `jmeter -v`. If the command is not yet available in the
@@ -84,10 +92,37 @@ so a permissions or route mismatch fails visibly instead of being counted as
 a valid trainer-list sample. Do not copy credentials from codegen recordings
 into tracked files or chat.
 
-The script generates a unique run ID, validates that there is a unique account
-for every virtual user, and opens the JMeter and combined HTML reports. To run
-the approved 10-user baseline, first confirm an approved QA test window and
-provide 10 unique accounts, then run:
+For an initial read-only performance baseline, use one virtual user, a one
+second ramp, and a 60-second run during an approved, quiet QA window:
+
+```powershell
+.\tools\run_jmeter_qa.ps1 -Threads 1 -RampSeconds 1 -DurationSeconds 60
+```
+
+Repeat the same run three times against a quiet target, and compare the JMeter
+HTML/JTL results. Record the environment, build, thread count, ramp, duration,
+error rate, throughput, and latency percentiles. This one-user run is a
+functional baseline, not a capacity test. Do not enforce response-time or
+error-rate thresholds until the service owner agrees on target values.
+
+Security checks use a separate plan and command:
+
+```powershell
+.\tools\run_security_smoke.ps1 -BaseUrl "https://dbtm-qa-admin.poweredsportstech.com/"
+```
+
+The script allows only the approved QA/Preprod HTTPS admin roots and asks for
+an explicit confirmation. It makes a few unauthenticated GET requests to check
+HTTP-to-HTTPS redirection, the HTTPS login page/token and baseline security
+headers, and anonymous access control. It does not use account files,
+credentials, attack payloads, or high-volume traffic, and it does not disable
+certificate validation. Missing-header assertions are review signals, not
+proof that the application is exploitable.
+
+The performance runner generates a unique run ID, validates one unique account
+per virtual user, and opens the JMeter and combined HTML reports. For a larger
+approved performance test, confirm a QA test window and provide 10 unique
+accounts before running:
 
 ```powershell
 .\tools\run_jmeter_qa.ps1 -Threads 10 -RampSeconds 60 -DurationSeconds 300
@@ -99,10 +134,12 @@ percentiles against agreed service-level targets; no latency threshold is
 configured because none was provided. Stop the run if the QA environment
 becomes unstable.
 
-For CI, keep the account CSV in a protected secret and use a manual,
-environment-approved QA workflow. Do not send login credentials over HTTP
-from a hosted runner; only enable authenticated CI tests once valid HTTPS is
-available.
+The GitHub workflow runs report-generation checks and a small anonymous
+non-mutating smoke suite on changes. Set the optional
+`PLAYWRIGHT_PUBLIC_SMOKE_BASE_URL` repository variable to the approved QA or
+Preprod root; no credentials are used by that workflow. Authenticated tests
+and the full data-creating suite stay local so test credentials are not sent
+to a hosted runner.
 
 ## One combined HTML report
 
@@ -157,58 +194,166 @@ Run the browser smoke suite with:
 python -m pytest -m smoke tests\test_smoke.py
 ```
 
-Run trainer-module tests with:
+The default pytest configuration excludes tests marked `qa_mutation`, prints
+the 10 slowest selected tests, and saves a screenshot after a failure under
+`test-results/`. To measure the terms flow without submitting a form or
+creating a record, run:
 
 ```powershell
-python -m pytest -m trainer tests\test_trainer.py
+python -m pytest tests\test_smoke.py::test_registration_terms_dialog_can_be_accepted
 ```
 
-The trainer-list check is read-only. The form/create checks create one trainer
-joining code if none is available; the create test also adds a uniquely named
-QA trainer record. These records are not deleted. Run these checks only
-against the approved QA environment.
+For a one-off trace while debugging, use
+`--tracing=retain-on-failure`. Traces may contain form values, request data,
+and session information; keep them local and review/redact them before
+sharing. Test artifacts are ignored by Git.
 
-The trainee creation, bulk-upload, and free-registration tests also create QA
-trainee records and do not clean them up. Free registration requires an
-available trainee joining code.
+The ordinary `python -m pytest tests` command excludes tests marked
+`qa_mutation`, but its selected authenticated checks still need the regular
+admin credentials and centre-admin credentials. Set these locally through
+`PLAYWRIGHT_ADMIN_EMAIL`, `PLAYWRIGHT_ADMIN_PASSWORD`,
+`PLAYWRIGHT_CENTRE_ADMIN_EMAIL`, and `PLAYWRIGHT_CENTRE_ADMIN_PASSWORD`.
+Mutating tests also fail before browser launch unless `PLAYWRIGHT_BASE_URL` is
+one of the explicitly allowed QA or Preprod admin roots. The full Preprod
+runner applies the stricter Preprod-only confirmation gate.
+To run the read-only trainer list/form checks, use:
+
+```powershell
+python -m pytest -m "trainer and not qa_mutation" tests\test_trainer.py
+```
+
+The trainer creation test is a separate, persistent-data test. Run it only
+through the full-suite confirmation gate described below.
+
+The trainee creation, bulk-upload, and free-registration tests are also
+marked `qa_mutation`; they create records and do not clean them up. Free
+registration requires an available trainee joining code.
+
+### Terms acceptance
+
+On the registration forms, clicking the terms checkbox opens the terms dialog;
+the application does not accept a direct checkbox toggle. The shared helper
+waits for that dialog, clicks **I Agree**, and verifies the checkbox is checked.
+These are condition-based Playwright waits, not fixed sleeps, so the 10-second
+timeouts are maximum wait limits rather than delays added to every test.
 
 ## Centre registration
 
-Run the centre-registration suite with:
+Run the read-only centre-registration checks with:
 
 ```powershell
-python -m pytest -m centre tests\test_centre_registration.py
+python -m pytest -m "centre and not qa_mutation" tests\test_centre_registration.py
 ```
 
-The non-mutating checks cover the admin Add Centre form, the public
-Device/Centre Registration tab, and rejection of an unknown device code.
-The empty-submit and valid-device-code checks are also opt-in because they
-submit a form or interact with a code that may be reserved by the application.
-The valid-code check requires an unused QA code in
-`PLAYWRIGHT_CENTRE_PUBLIC_DEVICE_CODE`.
+The suite covers the admin Add Centre form, an empty submission, the public
+Device/Centre Registration tab, rejection of an unknown device code, a valid
+device-code form, and successful admin/public centre registration. Tests
+marked `qa_mutation` are excluded from this command. The full Preprod runner
+creates unique active master-device records; successful registration checks
+consume their codes, and created records are not deleted.
 
-Admin centre tests require a superadmin account, separate from the regular
-admin account used by the rest of the suite. Configure it locally using
-`PLAYWRIGHT_CENTRE_ADMIN_EMAIL` and `PLAYWRIGHT_CENTRE_ADMIN_PASSWORD`; tests
-skip when either value is missing. Do not copy credentials from the codegen
-recording into the repository.
-
-Two end-to-end checks create persistent QA data and consume their device
-codes. All four QA-mutating checks are skipped unless explicitly enabled. Set
-separate unused codes for `PLAYWRIGHT_CENTRE_ADMIN_DEVICE_CODE` and
-`PLAYWRIGHT_CENTRE_PUBLIC_DEVICE_CODE`, then opt in for that run:
-
-```powershell
-$env:PLAYWRIGHT_CENTRE_ADMIN_DEVICE_CODE = "<unused-admin-device-code>"
-$env:PLAYWRIGHT_CENTRE_PUBLIC_DEVICE_CODE = "<unused-public-device-code>"
-$env:PLAYWRIGHT_CENTRE_ADMIN_EMAIL = "<superadmin-email>"
-$env:PLAYWRIGHT_CENTRE_ADMIN_PASSWORD = "<superadmin-password>"
-$env:PLAYWRIGHT_RUN_CENTRE_MUTATION_TESTS = "1"
-python -m pytest -m centre tests\test_centre_registration.py
-```
+Admin centre tests require a dedicated superadmin account, separate from the
+regular admin account used by the rest of the suite. Configure it locally
+using `PLAYWRIGHT_CENTRE_ADMIN_EMAIL` and
+`PLAYWRIGHT_CENTRE_ADMIN_PASSWORD`. Missing credentials fail the affected
+tests instead of silently skipping them. Do not copy credentials from the
+codegen recording into the repository.
 
 The country, region, and city defaults follow the QA data used in the
 recording. Override them with `PLAYWRIGHT_CENTRE_COUNTRY`,
-`PLAYWRIGHT_CENTRE_REGION`, and `PLAYWRIGHT_CENTRE_CITY` if needed. Do not
-reuse a device serial code between the two successful registration tests or
-run them against production.
+`PLAYWRIGHT_CENTRE_REGION`, and `PLAYWRIGHT_CENTRE_CITY` if needed. Each
+successful registration test creates its own device serial. Do not run these
+tests against production.
+
+### Full centre setup
+
+`tests/test_centre_setup.py` creates a master device and centre, configures the
+centre as School with Batch/Camp limits of 10, associates activities, creates
+a trainer and 10 trainee joining-code slots, then creates one batch, one camp,
+three Camp Users, and two Batch Users. Centre settings and activity
+association are done before any training records are created. It is marked
+`qa_mutation` and runs only when explicitly selected through the full-suite
+confirmation gate.
+
+For the full Preprod run, configure the local environment values in PowerShell:
+
+```powershell
+$env:PLAYWRIGHT_BASE_URL = "http://dbtm-stage-admin.poweredsportstech.com/"
+$env:PLAYWRIGHT_ADMIN_EMAIL = Read-Host "Preprod regular admin email"
+$secret = Read-Host "Preprod regular admin password" -AsSecureString
+$env:PLAYWRIGHT_ADMIN_PASSWORD = [System.Net.NetworkCredential]::new("", $secret).Password
+$env:PLAYWRIGHT_CENTRE_ADMIN_EMAIL = Read-Host "Preprod superadmin email"
+$secret = Read-Host "Preprod superadmin password" -AsSecureString
+$env:PLAYWRIGHT_CENTRE_ADMIN_PASSWORD = [System.Net.NetworkCredential]::new("", $secret).Password
+$secret = Read-Host "Initial centre-owner password" -AsSecureString
+$env:PLAYWRIGHT_SETUP_INITIAL_PASSWORD = [System.Net.NetworkCredential]::new("", $secret).Password
+$secret = Read-Host "Replacement password if requested by the app" -AsSecureString
+$env:PLAYWRIGHT_SETUP_NEW_PASSWORD = [System.Net.NetworkCredential]::new("", $secret).Password
+$env:PLAYWRIGHT_CENTRE_SETUP_ADD_BATCH_TRAINEES_AS_OWNER = "1"
+.\tools\run_preprod_tests.ps1
+```
+
+The runner only permits the Preprod admin root. It asks you to type
+`RUN FULL PREPROD SUITE` before starting; if the URL is HTTP it also requires
+`RUN OVER HTTP`. HTTP does not encrypt credentials or session cookies, so use
+HTTPS whenever valid TLS is available. The full suite creates persistent
+device, centre, trainer, trainee, batch, camp, and joining-code records. Use
+dedicated accounts, confirm the environment is approved for these records,
+and never run it against production or a shared environment.
+
+The regular `python -m pytest tests` command runs the safe subset and excludes
+`qa_mutation` tests. The GitHub workflow runs anonymous non-mutating smoke tests
+on changes; it does not receive credentials. The credentialed full Preprod
+suite is deliberately run locally behind the confirmation prompt.
+
+The workflow at `.github/workflows/qa-smoke.yml` runs report tests on pull
+requests/pushes, then exercises the public login and registration pages
+without credentials. Set the optional
+`PLAYWRIGHT_PUBLIC_SMOKE_BASE_URL` repository variable to the approved QA or
+Preprod admin root; otherwise it targets QA. The target is host-allowlisted.
+Authenticated tests and persistent-data tests are not sent to GitHub-hosted
+runners.
+
+The local full-suite runner is the manual approval gate: it restricts the URL
+to Preprod, verifies the required credentials are already set in the local
+environment, and asks for an exact confirmation before running any tests.
+There is a second confirmation if the target uses HTTP.
+
+To run just the centre-registration tests, first set the Preprod base URL and
+the centre superadmin credentials above, then run:
+
+```powershell
+python -m pytest -m "centre and not qa_mutation" tests\test_centre_registration.py
+```
+
+For QA, change `PLAYWRIGHT_BASE_URL` to
+`http://dbtm-qa-admin.poweredsportstech.com/`. To add the final two Batch
+Users while logged in as the trainer instead, omit the owner-fallback flag and
+set `PLAYWRIGHT_SETUP_TRAINER_INITIAL_PASSWORD` if the trainer's current
+password differs from the initial owner password.
+
+Before creating a new centre, clear any resume settings left in the current
+PowerShell session:
+
+```powershell
+Get-ChildItem Env: | Where-Object { $_.Name -like "PLAYWRIGHT_CENTRE_SETUP_RESUME_*" } |
+    ForEach-Object { Remove-Item -Path ("Env:" + $_.Name) }
+Remove-Item Env:PLAYWRIGHT_CENTRE_SETUP_DEVICE_CODE -ErrorAction SilentlyContinue
+```
+
+For a partial run, set `PLAYWRIGHT_CENTRE_SETUP_RESUME_CENTRE` and
+`PLAYWRIGHT_CENTRE_SETUP_RESUME_OWNER_EMAIL` after the centre settings and
+activity association have been saved. Also set
+`PLAYWRIGHT_CENTRE_SETUP_RESUME_TRAINER_NAME` and
+`PLAYWRIGHT_CENTRE_SETUP_RESUME_TRAINER_EMAIL` if the trainer already exists;
+`PLAYWRIGHT_CENTRE_SETUP_RESUME_TRAINEE_CODES=1` if the 10 codes exist; and
+`PLAYWRIGHT_CENTRE_SETUP_RESUME_BATCH_NAME` /
+`PLAYWRIGHT_CENTRE_SETUP_RESUME_CAMP_NAME` for saved records. Set
+`PLAYWRIGHT_CENTRE_SETUP_RESUME_CAMP_TRAINEE_COUNT` (0-3) and the applicable
+Batch User count (`PLAYWRIGHT_CENTRE_SETUP_RESUME_OWNER_BATCH_TRAINEE_COUNT`
+or `PLAYWRIGHT_CENTRE_SETUP_RESUME_TRAINER_TRAINEE_COUNT`, each 0-2) to the
+number already created. Resume values must refer to the selected environment.
+
+Generated centre-owner and trainer emails are printed after a successful run;
+passwords are not printed. If the app requires a password change, the supplied
+replacement password is used. Use dedicated QA/Preprod test accounts only.

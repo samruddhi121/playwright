@@ -1,4 +1,4 @@
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Page, TimeoutError as PlaywrightTimeoutError, expect
 from datetime import datetime
 import os
 
@@ -17,10 +17,18 @@ def accept_terms_dialog(page: Page) -> None:
     if not terms.is_checked():
         terms.click(force=True)
         modal = page.locator("#AddTermsAndConditionsContentId")
-        expect(modal).to_be_visible(timeout=10000)
-        agree_button = page.locator("#AcceptedTermsAndConditions")
-        expect(agree_button).to_be_visible(timeout=10000)
-        agree_button.click()
+        try:
+            modal.wait_for(state="visible", timeout=3000)
+        except PlaywrightTimeoutError:
+            if not terms.is_checked():
+                raise AssertionError(
+                    "The terms checkbox did not become checked and its dialog "
+                    "did not open."
+                ) from None
+        else:
+            agree_button = page.locator("#AcceptedTermsAndConditions")
+            expect(agree_button).to_be_visible(timeout=10000)
+            agree_button.click()
 
     expect(terms).to_be_checked(timeout=10000)
 

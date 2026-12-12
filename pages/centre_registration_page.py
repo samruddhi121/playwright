@@ -1,7 +1,7 @@
 import re
 from uuid import uuid4
 
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Locator, Page, expect
 
 from utils.helper import accept_terms_dialog, wait_for_page_load
 from utils.test_data import BASE_URL
@@ -126,9 +126,50 @@ class CentreRegistrationPage:
             expect(field).to_be_visible(timeout=10000)
 
     def fill_location(self, country: str, region: str, city: str) -> None:
-        self.page.get_by_label("Country").select_option(label=country)
-        self.page.get_by_label("Region").select_option(label=region)
-        self.page.get_by_label("City").select_option(label=city)
+        country_select = self.page.get_by_label("Country", exact=True)
+        region_select = self.page.get_by_label("Region", exact=True)
+        city_select = self.page.get_by_label("City", exact=True)
+
+        def select_option(select: Locator, requested_label: str) -> None:
+            labels = [
+                label.strip()
+                for label in select.locator("option").all_inner_texts()
+            ]
+            match = next(
+                (
+                    label for label in labels
+                    if label.casefold() == requested_label.casefold()
+                ),
+                None,
+            )
+            if match is None:
+                prefix = f"{requested_label} (".casefold()
+                match = next(
+                    (
+                        label for label in labels
+                        if label.casefold().startswith(prefix)
+                    ),
+                    None,
+                )
+            if match is None:
+                raise AssertionError(
+                    f"Option {requested_label!r} was not found. "
+                    f"Available options: {labels}"
+                )
+            selected = select.locator("option:checked")
+            if selected.count() and selected.inner_text().strip() == match:
+                return
+            select.select_option(label=match)
+
+        select_option(country_select, country)
+        expect(
+            region_select.locator("option").filter(has_text=region)
+        ).to_have_count(1, timeout=15000)
+        select_option(region_select, region)
+        expect(
+            city_select.locator("option").filter(has_text=city)
+        ).to_have_count(1, timeout=15000)
+        select_option(city_select, city)
 
     def complete_public_registration(
         self,
@@ -175,16 +216,19 @@ class CentreRegistrationPage:
         country: str,
         region: str,
         city: str,
+        centre_name: str | None = None,
+        owner_email: str | None = None,
     ) -> str:
         run_id = uuid4().hex[:12]
-        centre_name = f"QA Admin Centre {run_id}"
+        centre_name = centre_name or f"QA Admin Centre {run_id}"
+        owner_email = owner_email or f"qa.admin.centre.{run_id}@example.com"
         self.device_serial_input.fill(device_code)
         self.centre_name_input.fill(centre_name)
         self.page.get_by_label("Title").select_option(label="Mrs")
         self.first_name_input.fill("QA")
         self.last_name_input.fill(f"Owner{run_id}")
         self.page.get_by_label("Gender").select_option(label="Female")
-        self.email_input.fill(f"qa.admin.centre.{run_id}@example.com")
+        self.email_input.fill(owner_email)
         self.page.get_by_label("Calling Code").select_option(label="+91")
         self.mobile_input.fill(f"9{int(run_id, 16) % 1_000_000_000:09d}")
         self.address_input.fill("QA Centre Registration")

@@ -10,8 +10,10 @@ from pages.dashboard_page import DashboardPage
 from pages.trainee_page import TraineePage
 from pages.batch_page import BatchPage
 from pages.trainer_page import TrainerPage
+from pages.device_page import DevicePage
 from pages.centre_registration_page import CentreRegistrationPage
-from utils.test_data import USERS
+from utils.test_data import BASE_URL, QA_MUTATION_ALLOWED_BASE_URLS, USERS
+
 # Store test results throughout the current pytest session.
 test_results = []
 
@@ -23,6 +25,17 @@ def pytest_sessionstart(session):
 
 def pytest_collection_finish(session):
     """Create an initial report entry for every collected test."""
+    has_disallowed_mutation = any(
+        item.get_closest_marker("qa_mutation")
+        and BASE_URL not in QA_MUTATION_ALLOWED_BASE_URLS
+        for item in session.items
+    )
+    if has_disallowed_mutation:
+        raise pytest.UsageError(
+            "qa_mutation tests may only run against the approved QA or Preprod "
+            "base URLs."
+        )
+
     for item in session.items:
         test_results.append({
             "test_name": item.nodeid,
@@ -142,7 +155,7 @@ def centre_admin_page(page: Page) -> Page:
     email = os.getenv("PLAYWRIGHT_CENTRE_ADMIN_EMAIL", "").strip()
     password = os.getenv("PLAYWRIGHT_CENTRE_ADMIN_PASSWORD", "")
     if not email or not password:
-        pytest.skip(
+        pytest.fail(
             "Set PLAYWRIGHT_CENTRE_ADMIN_EMAIL and "
             "PLAYWRIGHT_CENTRE_ADMIN_PASSWORD for centre-admin tests."
         )
@@ -151,6 +164,11 @@ def centre_admin_page(page: Page) -> Page:
     login_page.goto()
     login_page.login(email, password, remember_me=False)
     return page
+
+
+@pytest.fixture
+def active_centre_device_serial(centre_admin_page: Page) -> str:
+    return DevicePage(centre_admin_page).create_active_master_device()
 
 
 @pytest.fixture

@@ -1,5 +1,5 @@
-import random
-import string
+from uuid import uuid4
+
 import pytest
 
 from pages.batch_page import BatchPage
@@ -7,8 +7,7 @@ from utils.test_data import BATCH_ACTIVITIES
 
 
 def _new_batch_name(prefix: str) -> str:
-    run_id = "".join(random.choices(string.ascii_letters, k=6))
-    return f"{prefix}{run_id}"
+    return f"{prefix}{uuid4().hex[:10].upper()}"
 
 
 def _create_batch(batch_page: BatchPage, batch_name: str) -> None:
@@ -29,6 +28,7 @@ def _create_batch(batch_page: BatchPage, batch_name: str) -> None:
 
 
 @pytest.mark.batch
+@pytest.mark.qa_mutation
 def test_add_batch(batch_page: BatchPage) -> None:
     """Create a batch and verify it appears in the batches list."""
     batch_name = _new_batch_name("AddBatch")
@@ -39,6 +39,7 @@ def test_add_batch(batch_page: BatchPage) -> None:
 
 
 @pytest.mark.batch
+@pytest.mark.qa_mutation
 def test_update_batch(batch_page: BatchPage) -> None:
     """Create a batch, update its details, and verify the updated name."""
     batch_name = _new_batch_name("UpdateBatch")

@@ -1,6 +1,6 @@
 import re
 
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Page, TimeoutError as PlaywrightTimeoutError, expect
 from utils.helper import accept_terms_dialog
 from utils.test_data import BASE_URL, USERS
 
@@ -76,24 +76,11 @@ class TraineePage:
     # ============================================================
 
     def open_joining_code_list(self) -> None:
-
-        trainee_details = self.page.get_by_role(
-            "link",
-            name=re.compile(r"Trainee Details", re.IGNORECASE),
+        self.page.goto(
+            f"{BASE_URL}dbtmorganisationcentrewisejoiningcode/traineelist",
+            wait_until="domcontentloaded",
         )
-        expect(trainee_details).to_be_visible(timeout=15000)
-        trainee_details.click()
-
-        joining_code_link = self.page.get_by_role(
-            "link",
-            name=re.compile(r"Trainee Joining Code", re.IGNORECASE),
-        )
-        expect(joining_code_link).to_be_visible(timeout=15000)
-        joining_code_link.click()
-
-        self.page.wait_for_load_state(
-            "networkidle"
-        )
+        self.page.wait_for_load_state("networkidle")
 
         self.page.locator("#SelectedParameter2").select_option(label="Available")
         self.page.locator("#ShowDataId").click()
@@ -485,36 +472,51 @@ class TraineePage:
     # ============================================================
 
     def click_first_row_add_trainee(self) -> None:
-
-        first_row = self.page.get_by_role(
-            "row"
-        ).nth(1)
-
-        expect(
-            first_row
-        ).to_be_visible(
-            timeout=45000
+        attempted_links: set[str] = set()
+        first_name = self.page.get_by_role(
+            "textbox",
+            name=re.compile(r"First Name", re.IGNORECASE),
         )
 
-        add_button = first_row.get_by_role(
-            "link"
-        ).nth(1)
+        for _ in range(10):
+            rows = self.page.locator("table tbody tr")
+            expect(rows.first).to_be_visible(timeout=45000)
+            retried_list = False
 
-        expect(
-            add_button
-        ).to_be_visible(
-            timeout=30000
-        )
+            for index in range(rows.count()):
+                add_link = rows.nth(index).get_by_role("link").nth(1)
+                if add_link.count() == 0:
+                    continue
+                href = add_link.get_attribute("href") or ""
+                if not href or href in attempted_links:
+                    continue
 
-        add_button.click(
-            no_wait_after=True
+                add_link.click(no_wait_after=True)
+                try:
+                    expect(first_name).to_be_visible(timeout=10000)
+                    return
+                except AssertionError as error:
+                    if "currently being used by another user" not in (
+                        self.page.locator("body").inner_text().casefold()
+                    ):
+                        raise AssertionError(
+                            "The trainee joining-code action did not open the "
+                            "registration form."
+                        ) from error
+
+                attempted_links.add(href)
+                self.open_joining_code_list()
+                retried_list = True
+                break
+
+            if not retried_list:
+                raise AssertionError(
+                    "No available trainee joining code opened the registration form."
+                )
+
+        raise PlaywrightTimeoutError(
+            "All available trainee joining codes were reported as in use."
         )
-        expect(
-            self.page.get_by_role(
-                "textbox",
-                name=re.compile(r"First Name", re.IGNORECASE)
-            )
-        ).to_be_visible(timeout=30000)
 
     # ============================================================
     # TYPE 1 - JOINING CODE
@@ -728,10 +730,15 @@ class TraineePage:
     # ============================================================
 
     def select_batch_user(self) -> None:
-
         self.page.get_by_role(
             "radio",
             name="Batch User"
+        ).check()
+
+    def select_camp_user(self) -> None:
+        self.page.get_by_role(
+            "radio",
+            name="Camp User"
         ).check()
 
     # ============================================================
@@ -749,8 +756,11 @@ class TraineePage:
         height: str,
         specialization: str,
         email: str,
-        mobile: str
+        mobile: str,
+        user_type: str = "Batch User",
     ) -> None:
+        if user_type not in {"Batch User", "Camp User"}:
+            raise ValueError(f"Unsupported trainee user type: {user_type}")
 
         self.select_title(
             title
@@ -791,7 +801,10 @@ class TraineePage:
 
         self.save_trainee()
 
-        self.select_batch_user()
+        if user_type == "Batch User":
+            self.select_batch_user()
+        else:
+            self.select_camp_user()
 
         self.save_trainee()
 

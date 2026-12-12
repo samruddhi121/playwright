@@ -3,7 +3,8 @@ from playwright.sync_api import Page, expect
 from pages.login_page import LoginPage
 from pages.dashboard_page import DashboardPage
 from pages.trainee_page import TraineePage
-from utils.test_data import USERS
+from utils.helper import accept_terms_dialog
+from utils.test_data import BASE_URL, USERS
 import re
 
 
@@ -91,6 +92,19 @@ def test_add_trainee_page_opens(
     expect(
         logged_in_page.get_by_role("textbox", name=re.compile(r"First Name", re.IGNORECASE))
     ).to_be_visible(timeout=15000)
+
+
+@pytest.mark.smoke
+@pytest.mark.trainee
+def test_registration_terms_dialog_can_be_accepted(
+    logged_in_page: Page,
+) -> None:
+    """Terms can be accepted without submitting or creating a record."""
+    logged_in_page.goto(f"{BASE_URL}DBTMTraineeDetails/TraineeRegistration")
+    terms_checkbox = logged_in_page.locator("#IsTermsAndCondition")
+    expect(terms_checkbox).to_be_visible(timeout=15000)
+
+    accept_terms_dialog(logged_in_page)
 
 
 @pytest.mark.smoke

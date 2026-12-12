@@ -1,6 +1,8 @@
+import re
+
 from playwright.sync_api import Page, expect
+
 from utils.test_data import BASE_URL
-from utils.helper import wait_for_page_load
 
 
 class LoginPage:
@@ -30,8 +32,8 @@ class LoginPage:
 
     # ── Actions ───────────────────────────────────────────────────────────────
     def goto(self) -> None:
-        self.page.goto(BASE_URL)
-        wait_for_page_load(self.page)
+        self.page.goto(BASE_URL, wait_until="domcontentloaded")
+        self.expect_login_page_visible()
 
     def fill_email(self, email: str) -> None:
         self.email_input.click()
@@ -50,8 +52,10 @@ class LoginPage:
 
     def click_login(self) -> None:
         expect(self.login_button).to_be_enabled(timeout=15000)
-        self.login_button.click()
-        wait_for_page_load(self.page)
+        self.login_button.click(no_wait_after=True)
+        expect(
+            self.page.get_by_role("link", name="Dashboard")
+        ).to_be_visible(timeout=30000)
 
     def login(self, email: str, password: str, remember_me: bool = True) -> None:
         """Full login flow."""
