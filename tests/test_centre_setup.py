@@ -1,21 +1,22 @@
 import os
 import re
-from datetime import date, timedelta
 from uuid import uuid4
 
 import pytest
 from playwright.sync_api import Page, TimeoutError as PlaywrightTimeoutError, expect
 
 from pages.batch_page import BatchPage
+from pages.camp_page import CampPage
 from pages.centre_registration_page import CentreRegistrationPage
 from pages.device_page import DevicePage
-from pages.trainer_page import TrainerPage
 from pages.trainee_page import TraineePage
-from utils.helper import wait_for_page_load
+from pages.trainer_page import TrainerPage
+from utils.helper import generate_unique_person, wait_for_page_load
 from utils.test_data import (
     BASE_URL,
     BATCH_ACTIVITIES,
     QA_MUTATION_ALLOWED_BASE_URLS,
+    get_centre_admin_credentials,
 )
 
 
@@ -69,6 +70,8 @@ ADD_BATCH_TRAINEES_AS_OWNER = (
 COUNTRY = os.getenv("PLAYWRIGHT_CENTRE_COUNTRY", "India")
 REGION = os.getenv("PLAYWRIGHT_CENTRE_REGION", "Maharashtra")
 CITY = os.getenv("PLAYWRIGHT_CENTRE_CITY", "Nagpur")
+
+
 def _login_with_password_setup(
     page: Page,
     email: str,
@@ -84,10 +87,7 @@ def _login_with_password_setup(
         no_wait_after=True
     )
 
-    current_password = page.get_by_role(
-        "textbox",
-        name="Current Password *",
-    )
+    current_password = page.get_by_role("textbox", name="Current Password *")
     try:
         current_password.wait_for(state="visible", timeout=7000)
     except PlaywrightTimeoutError:
@@ -119,13 +119,11 @@ def _login_with_password_setup(
 
 
 def _login_superadmin(page: Page) -> None:
-    email = os.getenv("PLAYWRIGHT_CENTRE_ADMIN_EMAIL", "").strip()
-    password = os.getenv("PLAYWRIGHT_CENTRE_ADMIN_PASSWORD", "")
-    if not email or not password:
-        pytest.fail(
-            "Set PLAYWRIGHT_CENTRE_ADMIN_EMAIL and "
-            "PLAYWRIGHT_CENTRE_ADMIN_PASSWORD locally."
-        )
+    try:
+        email, password = get_centre_admin_credentials()
+    except ValueError as error:
+        pytest.fail(str(error), pytrace=False)
+
     page.goto(BASE_URL, wait_until="domcontentloaded")
     page.get_by_role("textbox", name="Email Address/Username *").fill(email)
     page.get_by_role("textbox", name="Password *").fill(password)
@@ -144,10 +142,7 @@ def _logout(page: Page) -> None:
     ).to_be_visible(timeout=20000)
 
 
-def _configure_new_centre(
-    page: Page,
-    centre_name: str,
-) -> None:
+def _configure_new_centre(page: Page, centre_name: str) -> None:
     page.goto(
         f"{BASE_URL}organisationcentremaster/list",
         wait_until="domcontentloaded",
@@ -165,11 +160,7 @@ def _configure_new_centre(
         name=re.compile(r"DBTM Centre Wise Setting", re.IGNORECASE),
     ).click()
 
-    centre_type = page.get_by_role(
-        "combobox",
-        name="---------Select----------",
-    )
-    centre_type.click()
+    page.get_by_role("combobox", name="---------Select----------").click()
     page.get_by_role("treeitem", name="School", exact=True).click()
     page.get_by_role("textbox", name="Allow Batch User *").fill("10")
     page.get_by_role("textbox", name="Allow Camp User *").fill("10")
@@ -241,10 +232,7 @@ def _create_trainee_joining_codes(
             f"Available trainers: {available}"
         )
     trainer_select.select_option(label=option_label)
-    page.get_by_role(
-        "textbox",
-        name="Joining Code Quantity *",
-    ).fill(str(quantity))
+    page.get_by_role("textbox", name="Joining Code Quantity *").fill(str(quantity))
 
     reserved = page.locator("#IsReserved")
     if reserved.count() and reserved.is_checked():
@@ -259,24 +247,13 @@ def _create_trainee_joining_codes(
     )
 
 
-def _new_trainee_data(prefix: str) -> dict[str, str]:
-    token = uuid4().hex[:10]
-    return {
-        "first_name": f"{prefix}{token[:6]}",
-        "last_name": token[6:],
-        "display_name": f"QA {prefix} {token}",
-        "email": f"qa.{prefix.lower()}.{token}@example.com",
-        "mobile": f"9{int(token, 16) % 1_000_000_000:09d}",
-    }
-
-
 def _add_trainee(
     trainee_page: TraineePage,
     *,
     prefix: str,
     user_type: str,
 ) -> None:
-    data = _new_trainee_data(prefix)
+    data = generate_unique_person(prefix)
     trainee_page.click_add_trainee()
     trainee_page.complete_type_1_trainee(
         title="Miss",
@@ -293,96 +270,14 @@ def _add_trainee(
     )
 
 
-def _select_camp_date(page: Page, field_name: str, target: date) -> None:
-    field = page.get_by_role("textbox", name=field_name)
-    expect(field).to_have_class(re.compile(r"\bhasDatepicker\b"))
-    field.click()
-    calendar = page.locator("#ui-datepicker-div")
-    try:
-        calendar.wait_for(state="visible", timeout=3000)
-    except PlaywrightTimeoutError:
-        field.evaluate(
-            """(element, value) => {
-                if (!window.jQuery || !window.jQuery.fn.datepicker) {
-                    throw new Error("The camp date picker is not initialized.");
-                }
-                window.jQuery(element).datepicker("setDate", value);
-                window.jQuery(element).trigger("change");
-            }""",
-            target.strftime("%Y-%m-%d"),
-        )
-        expect(field).to_have_value(target.strftime("%Y-%m-%d"))
-        return
-
-    calendar.locator("select.ui-datepicker-month").select_option(
-        str(target.month - 1)
-    )
-    calendar.locator("select.ui-datepicker-year").select_option(str(target.year))
-    day = calendar.locator(
-        "td[data-handler='selectDay']"
-        f"[data-month='{target.month - 1}'][data-year='{target.year}'] "
-        f"a[data-date='{target.day}']"
-    )
-    day.click()
-    expect(field).to_have_value(target.strftime("%Y-%m-%d"))
-    expect(calendar).to_be_hidden(timeout=5000)
-
-
-def _create_camp(page: Page, camp_name: str) -> None:
-    page.get_by_role("link", name=re.compile(r"Activity Plan", re.IGNORECASE)).click()
-    page.get_by_role("link", name=re.compile(r"Camp", re.IGNORECASE)).click()
-    page.get_by_role("button", name=re.compile(r"Add Camp", re.IGNORECASE)).click()
-    expect(page).to_have_url(
-        re.compile(r"/dbtmcampmaster/create(?:\?|$)", re.IGNORECASE),
-        timeout=20000,
-    )
-    page.wait_for_load_state("networkidle")
-
-    page.get_by_role("textbox", name="Camp Name *").fill(camp_name)
-    page.get_by_role("textbox", name="Camp Location").fill("QA Test Ground")
-    search_inputs = page.locator('input[type="search"]:visible')
-    if search_inputs.count() > 2:
-        search_inputs.nth(2).press("Tab")
-
-    start_date = date.today() + timedelta(days=1)
-    end_date = start_date + timedelta(days=6)
-    _select_camp_date(page, "Camp Start Date *", start_date)
-    _select_camp_date(page, "Camp End Date *", end_date)
-
-    page.get_by_role("textbox", name="Camp Time *").fill("05:00")
-    page.locator("#DurationHours").select_option("01")
-    page.locator("#DurationMinutes").select_option("00")
-    active = page.get_by_role("checkbox", name="Active")
-    if not active.is_checked():
-        active.check()
-
-    activity_select = page.locator("#ActivityDropdownDiv select").first
-    if activity_select.count():
-        activity_select.select_option(label=BATCH_ACTIVITIES[0])
-    else:
-        activity_dropdown = page.locator("#ActivityDropdownDiv").get_by_role(
-            "combobox"
-        ).first
-        activity_dropdown.click()
-        page.get_by_role(
-            "option",
-            name=BATCH_ACTIVITIES[0],
-            exact=True,
-        ).click()
-
-    page.get_by_role("button", name="Save & Close").click()
-    expect(page.get_by_text(camp_name, exact=True)).to_be_visible(timeout=20000)
-
-
-def _create_batch(page: Page, batch_name: str) -> None:
-    batch_page = BatchPage(page)
+def _create_batch(batch_page: BatchPage, batch_name: str) -> None:
     batch_page.open_activity_plan()
     batch_page.open_batches()
     batch_page.click_add_batch()
     batch_page.enter_batch_name(batch_name)
     batch_page.fill_location("QA Test Ground")
     batch_page.select_frequency("Daily")
-    batch_page.enter_dates(start_day="24", end_day="30")
+    batch_page.enter_dates()
     batch_page.enter_start_time("05:00")
     batch_page.select_duration(hours="01", minutes="00")
     batch_page.enable_active()
@@ -392,26 +287,7 @@ def _create_batch(page: Page, batch_name: str) -> None:
     batch_page.expect_batch_exists(batch_name)
 
 
-def _expect_camp_exists(page: Page, camp_name: str) -> None:
-    page.goto(f"{BASE_URL}dbtmcampmaster/list", wait_until="domcontentloaded")
-    search_box = page.locator("#DataTables_SearchById")
-    expect(search_box).to_be_visible(timeout=15000)
-    search_box.fill(camp_name)
-    page.locator("#DataTables_SearchButton").click()
-    wait_for_page_load(page)
-    expect(page.get_by_text(camp_name, exact=True)).to_be_visible(timeout=15000)
-
-
-@pytest.mark.centre
-@pytest.mark.trainer
-@pytest.mark.trainee
-@pytest.mark.batch
-@pytest.mark.activity
-@pytest.mark.qa_mutation
-def test_create_centre_training_setup(
-    page: Page,
-    centre_registration_page: CentreRegistrationPage,
-) -> None:
+def _validate_setup_environment() -> None:
     if not INITIAL_PASSWORD or not NEW_PASSWORD:
         pytest.fail(
             "Set PLAYWRIGHT_SETUP_INITIAL_PASSWORD and "
@@ -422,7 +298,6 @@ def test_create_centre_training_setup(
             "The setup script only allows the QA or Preprod admin URL. "
             f"Configured URL: {BASE_URL}"
         )
-
     if bool(RESUME_CENTRE_NAME) != bool(RESUME_OWNER_EMAIL):
         pytest.fail(
             "Set both PLAYWRIGHT_CENTRE_SETUP_RESUME_CENTRE and "
@@ -447,6 +322,27 @@ def test_create_centre_training_setup(
             "must be between 0 and 2."
         )
 
+
+@pytest.mark.centre
+@pytest.mark.trainer
+@pytest.mark.trainee
+@pytest.mark.batch
+@pytest.mark.camp
+@pytest.mark.activity
+@pytest.mark.centre_admin
+@pytest.mark.admin_required
+@pytest.mark.qa_mutation
+def test_create_centre_training_setup(
+    page: Page,
+    centre_registration_page: CentreRegistrationPage,
+    batch_page: BatchPage,
+    camp_page: CampPage,
+    device_page: DevicePage,
+    trainer_page: TrainerPage,
+    trainee_page: TraineePage,
+) -> None:
+    _validate_setup_environment()
+
     _login_superadmin(page)
     run_id = uuid4().hex[:10]
     if RESUME_CENTRE_NAME:
@@ -457,21 +353,7 @@ def test_create_centre_training_setup(
     else:
         centre_name = f"QA Setup Centre {run_id}"
         owner_email = f"qa.owner.{run_id}@example.com"
-
-    if RESUME_TRAINER_NAME:
-        trainer_name = RESUME_TRAINER_NAME
-        trainer_email = RESUME_TRAINER_EMAIL
-    else:
-        trainer_first_name = f"QATrainer{run_id[:5]}"
-        trainer_last_name = f"Centre{run_id[5:]}"
-        trainer_name = f"{trainer_first_name} {trainer_last_name}"
-        trainer_email = f"qa.trainer.{run_id}@example.com"
-        trainer_mobile = f"9{int(run_id, 16) % 1_000_000_000:09d}"
-
-    if not RESUME_CENTRE_NAME:
-        device_serial = REUSE_DEVICE_CODE or DevicePage(
-            page
-        ).create_active_master_device()
+        device_serial = REUSE_DEVICE_CODE or device_page.create_active_master_device()
         print(f"Using centre device serial: {device_serial}")
         centre_registration_page.open_admin_add_form()
         centre_registration_page.complete_admin_registration(
@@ -486,21 +368,23 @@ def test_create_centre_training_setup(
             re.compile(r"/organisationcentremaster/list", re.IGNORECASE),
             timeout=20000,
         )
-    if not RESUME_CENTRE_NAME:
         _configure_new_centre(page, centre_name)
+
+    if RESUME_TRAINER_NAME:
+        trainer_name = RESUME_TRAINER_NAME
+        trainer_email = RESUME_TRAINER_EMAIL
     else:
-        print("Resuming after centre settings and activity association.")
+        trainer_person = generate_unique_person("QATrainer")
+        trainer_first_name = trainer_person["first_name"]
+        trainer_last_name = trainer_person["last_name"]
+        trainer_name = trainer_person["display_name"]
+        trainer_email = trainer_person["email"]
+        trainer_mobile = trainer_person["mobile"]
 
     _logout(page)
-    _login_with_password_setup(
-        page,
-        owner_email,
-        INITIAL_PASSWORD,
-        NEW_PASSWORD,
-    )
+    _login_with_password_setup(page, owner_email, INITIAL_PASSWORD, NEW_PASSWORD)
 
     if not RESUME_TRAINER_NAME:
-        trainer_page = TrainerPage(page)
         trainer_page.add_trainer(
             first_name=trainer_first_name,
             last_name=trainer_last_name,
@@ -509,37 +393,32 @@ def test_create_centre_training_setup(
         )
         trainer_page.expect_trainer_exists(trainer_first_name)
     print(f"Using trainer: {trainer_name}; login: {trainer_email}")
+
     if RESUME_TRAINEE_CODES:
         print("Reusing existing trainee joining codes.")
     else:
         _create_trainee_joining_codes(page, trainer_name, quantity=10)
 
-    run_id = uuid4().hex[:10]
-    batch_name = RESUME_BATCH_NAME or f"QA Batch {run_id}"
+    record_id = uuid4().hex[:10]
+    batch_name = RESUME_BATCH_NAME or f"QA Batch {record_id}"
     if RESUME_BATCH_NAME:
-        batch_page = BatchPage(page)
         batch_page.open_activity_plan()
         batch_page.open_batches()
         batch_page.search_batch(batch_name)
         batch_page.expect_batch_exists(batch_name)
         print(f"Reusing existing batch: {batch_name}")
     else:
-        _create_batch(page, batch_name)
+        _create_batch(batch_page, batch_name)
 
-    camp_name = RESUME_CAMP_NAME or f"QA Camp {run_id}"
+    camp_name = RESUME_CAMP_NAME or f"QA Camp {record_id}"
     if RESUME_CAMP_NAME:
-        _expect_camp_exists(page, camp_name)
+        camp_page.expect_camp_exists(camp_name)
         print(f"Reusing existing camp: {camp_name}")
     else:
-        _create_camp(page, camp_name)
+        camp_page.create_camp(camp_name)
 
-    trainee_page = TraineePage(page)
     for index in range(RESUME_CAMP_TRAINEE_COUNT, 3):
-        _add_trainee(
-            trainee_page,
-            prefix=f"Camp{index}",
-            user_type="Camp User",
-        )
+        _add_trainee(trainee_page, prefix=f"Camp{index}", user_type="Camp User")
 
     if ADD_BATCH_TRAINEES_AS_OWNER:
         print("Adding remaining Batch Users while logged in as the centre owner.")

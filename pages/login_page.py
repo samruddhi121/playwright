@@ -1,13 +1,16 @@
+from __future__ import annotations
+
 import re
 
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Page, TimeoutError as PlaywrightTimeoutError, expect
 
+from pages.base_page import BasePage
 from utils.test_data import BASE_URL
 
 
-class LoginPage:
+class LoginPage(BasePage):
     def __init__(self, page: Page) -> None:
-        self.page = page
+        super().__init__(page)
 
     # ── Locators ──────────────────────────────────────────────────────────────
     @property
@@ -28,7 +31,10 @@ class LoginPage:
 
     @property
     def login_button(self):
-        return self.page.get_by_role("button", name="Log In ")
+        return self.page.get_by_role(
+            "button",
+            name=re.compile(r"^Log In\b", re.IGNORECASE),
+        )
 
     # ── Actions ───────────────────────────────────────────────────────────────
     def goto(self) -> None:
@@ -44,7 +50,8 @@ class LoginPage:
         self.password_input.fill(password)
 
     def check_remember_me(self) -> None:
-        self.remember_me.check()
+        if not self.remember_me.is_checked():
+            self.remember_me.check()
 
     def toggle_password_visibility(self) -> None:
         expect(self.show_password_icon).to_be_visible(timeout=10000)
@@ -53,9 +60,21 @@ class LoginPage:
     def click_login(self) -> None:
         expect(self.login_button).to_be_enabled(timeout=15000)
         self.login_button.click(no_wait_after=True)
-        expect(
-            self.page.get_by_role("link", name="Dashboard")
-        ).to_be_visible(timeout=30000)
+        dashboard_link = self.page.get_by_role("link", name="Dashboard")
+        try:
+            dashboard_link.wait_for(state="visible", timeout=30000)
+        except PlaywrightTimeoutError as error:
+            admin_error = self.page.get_by_text(
+                "Please Contact Your Administrator",
+                exact=True,
+            )
+            if admin_error.is_visible():
+                raise AssertionError(
+                    f"Login was rejected: {admin_error.inner_text()}"
+                ) from error
+            raise AssertionError(
+                f"Login did not reach the dashboard; current URL: {self.page.url}"
+            ) from error
 
     def login(self, email: str, password: str, remember_me: bool = True) -> None:
         """Full login flow."""
@@ -68,7 +87,5 @@ class LoginPage:
     # ── Assertions ────────────────────────────────────────────────────────────
     def expect_login_page_visible(self) -> None:
         expect(self.email_input).to_be_visible()
-        expect(self.login_button).to_be_visible()
-
-    def expect_login_button_visible(self) -> None:
+        expect(self.password_input).to_be_visible()
         expect(self.login_button).to_be_visible()

@@ -1,6 +1,7 @@
 from uuid import uuid4
 
 import pytest
+from playwright.sync_api import Page
 
 from pages.batch_page import BatchPage
 from utils.test_data import BATCH_ACTIVITIES
@@ -12,14 +13,13 @@ def _new_batch_name(prefix: str) -> str:
 
 def _create_batch(batch_page: BatchPage, batch_name: str) -> None:
     """Complete the shared batch creation flow."""
-    batch_page.login()
     batch_page.open_activity_plan()
     batch_page.open_batches()
     batch_page.click_add_batch()
     batch_page.enter_batch_name(batch_name)
     batch_page.fill_location("Main Stadium")
     batch_page.select_frequency("Daily")
-    batch_page.enter_dates(start_day="24", end_day="30")
+    batch_page.enter_dates()
     batch_page.enter_start_time("05:00")
     batch_page.select_duration(hours="01", minutes="00")
     batch_page.enable_active()
@@ -29,7 +29,8 @@ def _create_batch(batch_page: BatchPage, batch_name: str) -> None:
 
 @pytest.mark.batch
 @pytest.mark.qa_mutation
-def test_add_batch(batch_page: BatchPage) -> None:
+@pytest.mark.admin_required
+def test_add_batch(logged_in_page: Page, batch_page: BatchPage) -> None:
     """Create a batch and verify it appears in the batches list."""
     batch_name = _new_batch_name("AddBatch")
     _create_batch(batch_page, batch_name)
@@ -40,7 +41,8 @@ def test_add_batch(batch_page: BatchPage) -> None:
 
 @pytest.mark.batch
 @pytest.mark.qa_mutation
-def test_update_batch(batch_page: BatchPage) -> None:
+@pytest.mark.admin_required
+def test_update_batch(logged_in_page: Page, batch_page: BatchPage) -> None:
     """Create a batch, update its details, and verify the updated name."""
     batch_name = _new_batch_name("UpdateBatch")
     updated_batch_name = f"{batch_name}Updated"
@@ -57,4 +59,3 @@ def test_update_batch(batch_page: BatchPage) -> None:
     batch_page.return_to_batch_list()
     batch_page.search_batch(updated_batch_name)
     batch_page.expect_batch_exists(updated_batch_name)
-

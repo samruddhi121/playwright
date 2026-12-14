@@ -1,22 +1,21 @@
+from __future__ import annotations
+
 import re
 from uuid import uuid4
 
 from playwright.sync_api import Page, expect
 
-from utils.test_data import BASE_URL
+from pages.base_page import BasePage
 
 
-class DevicePage:
+class DevicePage(BasePage):
     def __init__(self, page: Page) -> None:
-        self.page = page
+        super().__init__(page)
 
     def create_active_master_device(self) -> str:
         serial_code = f"QACENTRE{uuid4().hex[:10].upper()}"
         device_name = f"QA Centre Setup Device {serial_code}"
-        self.page.goto(
-            f"{BASE_URL}dbtmdevicemaster/list",
-            wait_until="domcontentloaded",
-        )
+        self.goto_path("dbtmdevicemaster/list")
         self.page.get_by_role(
             "button",
             name=re.compile(r"Add Master Device", re.IGNORECASE),
@@ -38,22 +37,17 @@ class DevicePage:
             name="Warranty Expiration Period In Month *",
         ).fill("12")
 
-        active = self.page.get_by_role("checkbox", name="Active")
-        if not active.is_checked():
-            active.check()
-        master_device = self.page.get_by_role("checkbox", name="Master Device")
-        if not master_device.is_checked():
-            master_device.check()
+        for checkbox_name in ("Active", "Master Device"):
+            checkbox = self.page.get_by_role("checkbox", name=checkbox_name)
+            if not checkbox.is_checked():
+                checkbox.check()
 
-        self.page.get_by_role("button", name="Save & Close").click()
+        self.click_save_and_close()
         expect(self.page).to_have_url(
             re.compile(r"/dbtmdevicemaster/list", re.IGNORECASE),
             timeout=20000,
         )
-        search = self.page.locator("#DataTables_SearchById")
-        expect(search).to_be_visible(timeout=15000)
-        search.fill(serial_code)
-        self.page.locator("#DataTables_SearchButton").click()
+        self.search_table(serial_code)
         expect(
             self.page.get_by_role("row").filter(has_text=serial_code)
         ).to_be_visible(timeout=20000)

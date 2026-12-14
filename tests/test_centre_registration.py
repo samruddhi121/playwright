@@ -16,6 +16,7 @@ CITY = os.getenv("PLAYWRIGHT_CENTRE_CITY", "Nagpur")
 
 
 @pytest.mark.centre
+@pytest.mark.centre_admin
 def test_admin_add_centre_form_shows_required_fields(
     centre_admin_page: Page,
     centre_registration_page: CentreRegistrationPage,
@@ -31,6 +32,7 @@ def test_admin_add_centre_form_shows_required_fields(
 
 
 @pytest.mark.centre
+@pytest.mark.centre_admin
 @pytest.mark.qa_mutation
 def test_admin_add_centre_empty_submission_stays_on_form(
     centre_admin_page: Page,
@@ -68,6 +70,7 @@ def test_public_free_registration_rejects_unknown_device_code(
 
 
 @pytest.mark.centre
+@pytest.mark.centre_admin
 @pytest.mark.qa_mutation
 def test_public_free_registration_valid_device_code_opens_form(
     page: Page,
@@ -81,6 +84,7 @@ def test_public_free_registration_valid_device_code_opens_form(
 
 
 @pytest.mark.centre
+@pytest.mark.centre_admin
 @pytest.mark.qa_mutation
 def test_admin_can_create_centre(
     centre_admin_page: Page,
@@ -100,6 +104,7 @@ def test_admin_can_create_centre(
 
 
 @pytest.mark.centre
+@pytest.mark.centre_admin
 @pytest.mark.qa_mutation
 def test_public_user_can_register_centre_and_log_in(
     page: Page,

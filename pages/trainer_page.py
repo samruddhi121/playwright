@@ -1,18 +1,23 @@
+from __future__ import annotations
+
 import re
 
 from playwright.sync_api import Page, expect
 
-from utils.helper import accept_terms_dialog, wait_for_page_load
-from utils.test_data import BASE_URL
+from pages.base_page import BasePage
+from utils.helper import accept_terms_dialog
 
 
-class TrainerPage:
+class TrainerPage(BasePage):
     def __init__(self, page: Page) -> None:
-        self.page = page
+        super().__init__(page)
 
     @property
     def add_trainer_link(self):
-        return self.page.get_by_role("link", name=re.compile(r"Add Trainer", re.IGNORECASE))
+        return self.page.get_by_role(
+            "link",
+            name=re.compile(r"Add Trainer", re.IGNORECASE),
+        )
 
     @property
     def first_name_input(self):
@@ -31,23 +36,23 @@ class TrainerPage:
         return self.page.get_by_role("textbox", name="Mobile Number *")
 
     def open_list(self) -> None:
-        self.page.goto(f"{BASE_URL}generaltrainermaster/list")
-        wait_for_page_load(self.page)
+        self.goto_path("generaltrainermaster/list")
+        self.wait_for_network_idle()
         expect(self.add_trainer_link).to_be_visible(timeout=15000)
 
-    def ensure_active_joining_code(self) -> None:
-        self.page.goto(
-            f"{BASE_URL}dbtmorganisationcentrewisejoiningcode/trainerlist"
-        )
-        wait_for_page_load(self.page)
-        self._show_available_joining_codes()
-        if self._has_available_joining_code():
+    def ensure_active_joining_code(self, *, create_if_missing: bool) -> None:
+        self.goto_path("dbtmorganisationcentrewisejoiningcode/trainerlist")
+        self.wait_for_network_idle()
+        self.select_status_filter_and_show("Available")
+        if self.has_table_rows():
             return
+        if not create_if_missing:
+            raise AssertionError(
+                "No available trainer joining code exists. Create one before "
+                "opening the trainer registration form."
+            )
 
-        self.page.get_by_role(
-            "link",
-            name="Create Trainer Joining Code",
-        ).click()
+        self.page.get_by_role("link", name="Create Trainer Joining Code").click()
         expect(self.page).to_have_url(
             re.compile(
                 r"/dbtmorganisationcentrewisejoiningcode/create(?:\?|$)",
@@ -55,11 +60,14 @@ class TrainerPage:
             ),
             timeout=20000,
         )
-        self.page.get_by_role(
+        quantity_input = self.page.get_by_role(
             "textbox",
             name=re.compile(r"Joining Code Quantity", re.IGNORECASE),
-        ).fill("1")
-        self.page.get_by_role("button", name="Save & Close").click()
+        )
+        expect(quantity_input).to_be_visible(timeout=10000)
+        quantity_input.fill("1")
+        self.click_save_and_close()
+        self.wait_for_network_idle()
         expect(self.page).to_have_url(
             re.compile(
                 r"/dbtmorganisationcentrewisejoiningcode/trainerlist(?:\?|$)",
@@ -67,27 +75,14 @@ class TrainerPage:
             ),
             timeout=20000,
         )
-        self._show_available_joining_codes()
-        if not self._has_available_joining_code():
+        self.select_status_filter_and_show("Available")
+        if not self.has_table_rows():
             raise AssertionError(
                 "The trainer joining-code setup did not create an available code."
             )
 
-    def _show_available_joining_codes(self) -> None:
-        self.page.locator("#SelectedParameter2").select_option(label="Available")
-        self.page.locator("#ShowDataId").click()
-        wait_for_page_load(self.page)
-
-    def _has_available_joining_code(self) -> bool:
-        rows = self.page.locator("table tbody tr")
-        for index in range(rows.count()):
-            row_text = rows.nth(index).inner_text().strip().lower()
-            if row_text and "no data available" not in row_text:
-                return True
-        return False
-
-    def open_add_form(self) -> None:
-        self.ensure_active_joining_code()
+    def open_add_form(self, *, create_joining_code: bool = False) -> None:
+        self.ensure_active_joining_code(create_if_missing=create_joining_code)
         self.open_list()
         self.add_trainer_link.click(no_wait_after=True)
         expect(self.page).to_have_url(
@@ -126,10 +121,12 @@ class TrainerPage:
         title: str = "Mr",
         gender: str = "Male",
     ) -> None:
-        self.open_add_form()
+        self.open_add_form(create_joining_code=True)
 
-        self.page.locator("#select2-TrainerSpecializationEnumId-container").click()
-        self.page.get_by_role("treeitem", name=specialization, exact=True).click()
+        self.select_select2_option(
+            "#select2-TrainerSpecializationEnumId-container",
+            specialization,
+        )
 
         title_dropdown = self.page.get_by_role(
             "combobox",
@@ -153,19 +150,13 @@ class TrainerPage:
         self.mobile_input.fill(mobile)
 
         accept_terms_dialog(self.page)
-        self.page.get_by_role("button", name="Save & Close").click()
-        wait_for_page_load(self.page)
+        self.click_save_and_close()
+        self.wait_for_network_idle()
 
     def expect_trainer_exists(self, search_term: str) -> None:
         expect(self.page).to_have_url(
             re.compile(r"generaltrainermaster/list", re.IGNORECASE),
             timeout=20000,
         )
-        search_box = self.page.locator("#DataTables_SearchById")
-        expect(search_box).to_be_visible(timeout=15000)
-        search_box.fill(search_term)
-        self.page.locator("#DataTables_SearchButton").click()
-        wait_for_page_load(self.page)
-        expect(
-            self.page.get_by_text(search_term, exact=False).first
-        ).to_be_visible(timeout=15000)
+        self.search_table(search_term)
+        self.expect_text_in_table(search_term, exact=False, timeout=15000)

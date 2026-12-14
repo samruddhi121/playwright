@@ -188,19 +188,21 @@ newman run api-tests\qa-readonly.postman_collection.json `
 The combined HTML file is written to `reports/combined_qa_report_*.html`.
 Suites without result files appear as **NOT RUN**, not as passing.
 
-Run the browser smoke suite with:
+Run the credential-free browser smoke suite with:
 
 ```powershell
-python -m pytest -m smoke tests\test_smoke.py
+python -m pytest -m public_smoke
 ```
 
-The default pytest configuration excludes tests marked `qa_mutation`, prints
-the 10 slowest selected tests, and saves a screenshot after a failure under
-`test-results/`. To measure the terms flow without submitting a form or
-creating a record, run:
+The default pytest configuration excludes tests marked `qa_mutation`,
+`centre_admin`, or `admin_required`, prints the 10 slowest selected tests, and
+saves a screenshot after a failure under `test-results/`. It does not use a
+built-in admin account. To measure the terms flow without submitting a form
+or creating a record, first configure the active admin credentials as shown
+below, then run:
 
 ```powershell
-python -m pytest tests\test_smoke.py::test_registration_terms_dialog_can_be_accepted
+python -m pytest -m admin_required tests\test_smoke.py::test_registration_terms_dialog_can_be_accepted
 ```
 
 For a one-off trace while debugging, use
@@ -209,21 +211,32 @@ and session information; keep them local and review/redact them before
 sharing. Test artifacts are ignored by Git.
 
 The ordinary `python -m pytest tests` command excludes tests marked
-`qa_mutation`, but its selected authenticated checks still need the regular
-admin credentials and centre-admin credentials. Set these locally through
-`PLAYWRIGHT_ADMIN_EMAIL`, `PLAYWRIGHT_ADMIN_PASSWORD`,
-`PLAYWRIGHT_CENTRE_ADMIN_EMAIL`, and `PLAYWRIGHT_CENTRE_ADMIN_PASSWORD`.
+`qa_mutation`, `centre_admin`, and `admin_required`. For the authenticated
+read-only smoke checks, set credentials for an active QA/Preprod admin account
+locally, then select them explicitly:
+
+```powershell
+$env:PLAYWRIGHT_ADMIN_EMAIL = Read-Host "QA/Preprod admin email"
+$secret = Read-Host "QA/Preprod admin password" -AsSecureString
+$env:PLAYWRIGHT_ADMIN_PASSWORD = [System.Net.NetworkCredential]::new("", $secret).Password
+python -m pytest -m "smoke and admin_required"
+```
+
+If the application displays **Please Contact Your Administrator**, the account
+is not authorized for that environment; use an active test account rather than
+retrying the default account. The test reports this server response directly.
 Mutating tests also fail before browser launch unless `PLAYWRIGHT_BASE_URL` is
 one of the explicitly allowed QA or Preprod admin roots. The full Preprod
 runner applies the stricter Preprod-only confirmation gate.
-To run the read-only trainer list/form checks, use:
+To run the read-only trainer list check, use:
 
 ```powershell
-python -m pytest -m "trainer and not qa_mutation" tests\test_trainer.py
+python -m pytest -m "trainer and admin_required and not qa_mutation" tests\test_trainer.py
 ```
 
-The trainer creation test is a separate, persistent-data test. Run it only
-through the full-suite confirmation gate described below.
+The trainer form check can create a trainer joining code when none is
+available, so it is marked `qa_mutation` along with trainer creation. Run
+those checks only through the full-suite confirmation gate described below.
 
 The trainee creation, bulk-upload, and free-registration tests are also
 marked `qa_mutation`; they create records and do not clean them up. Free
@@ -239,18 +252,24 @@ timeouts are maximum wait limits rather than delays added to every test.
 
 ## Centre registration
 
-Run the read-only centre-registration checks with:
+Run the public, read-only centre-registration checks with:
 
 ```powershell
-python -m pytest -m "centre and not qa_mutation" tests\test_centre_registration.py
+python -m pytest -m "centre and not qa_mutation and not centre_admin" tests\test_centre_registration.py
 ```
 
-The suite covers the admin Add Centre form, an empty submission, the public
-Device/Centre Registration tab, rejection of an unknown device code, a valid
-device-code form, and successful admin/public centre registration. Tests
-marked `qa_mutation` are excluded from this command. The full Preprod runner
-creates unique active master-device records; successful registration checks
-consume their codes, and created records are not deleted.
+This covers the public Device/Centre Registration tab and rejection of an
+unknown device code. The centre-admin Add Centre form check is separate and
+requires the dedicated superadmin credentials. Run it explicitly with:
+
+```powershell
+python -m pytest -m "centre and centre_admin and not qa_mutation" tests\test_centre_registration.py
+```
+
+Tests marked `qa_mutation` create or consume records and are excluded from
+these commands. The full Preprod runner creates unique active master-device
+records; successful registration checks consume their codes, and created
+records are not deleted.
 
 Admin centre tests require a dedicated superadmin account, separate from the
 regular admin account used by the rest of the suite. Configure it locally
@@ -301,10 +320,11 @@ device, centre, trainer, trainee, batch, camp, and joining-code records. Use
 dedicated accounts, confirm the environment is approved for these records,
 and never run it against production or a shared environment.
 
-The regular `python -m pytest tests` command runs the safe subset and excludes
-`qa_mutation` tests. The GitHub workflow runs anonymous non-mutating smoke tests
-on changes; it does not receive credentials. The credentialed full Preprod
-suite is deliberately run locally behind the confirmation prompt.
+The regular `python -m pytest tests` command runs the credential-free safe
+subset and excludes `qa_mutation`, `centre_admin`, and `admin_required` tests.
+The GitHub workflow runs anonymous non-mutating smoke tests on changes; it
+does not receive credentials. The credentialed full Preprod suite is
+deliberately run locally behind the confirmation prompt.
 
 The workflow at `.github/workflows/qa-smoke.yml` runs report tests on pull
 requests/pushes, then exercises the public login and registration pages
@@ -323,7 +343,7 @@ To run just the centre-registration tests, first set the Preprod base URL and
 the centre superadmin credentials above, then run:
 
 ```powershell
-python -m pytest -m "centre and not qa_mutation" tests\test_centre_registration.py
+python -m pytest -m "centre and not qa_mutation and not centre_admin" tests\test_centre_registration.py
 ```
 
 For QA, change `PLAYWRIGHT_BASE_URL` to

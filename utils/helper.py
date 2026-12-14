@@ -1,6 +1,10 @@
-from playwright.sync_api import Page, TimeoutError as PlaywrightTimeoutError, expect
+from __future__ import annotations
+
 from datetime import datetime
 import os
+from uuid import uuid4
+
+from playwright.sync_api import Locator, Page, TimeoutError as PlaywrightTimeoutError, expect
 
 
 def wait_for_page_load(page: Page) -> None:
@@ -9,6 +13,7 @@ def wait_for_page_load(page: Page) -> None:
 
 
 def accept_terms_dialog(page: Page) -> None:
+    """Check the terms checkbox and accept its confirmation modal if shown."""
     terms = page.locator("#IsTermsAndCondition")
     expect(terms).to_be_visible(timeout=10000)
     expect(terms).to_be_enabled(timeout=10000)
@@ -27,6 +32,8 @@ def accept_terms_dialog(page: Page) -> None:
                 ) from None
         else:
             agree_button = page.locator("#AcceptedTermsAndConditions")
+            if agree_button.count() == 0:
+                agree_button = page.get_by_text("I Agree", exact=True)
             expect(agree_button).to_be_visible(timeout=10000)
             agree_button.click()
 
@@ -43,11 +50,62 @@ def select_dropdown_option(page: Page, combobox_label: str, option_name: str) ->
     option.click()
 
 
-def take_screenshot(page: Page, name: str) -> None:
-    """Save a full-page screenshot to test-results/screenshots/."""
+def select_native_option_case_insensitive(
+    select: Locator,
+    requested_label: str,
+) -> None:
+    """Select an option from a native <select> matching exact or prefixed label."""
+    labels = [
+        label.strip()
+        for label in select.locator("option").all_inner_texts()
+    ]
+    match = next(
+        (label for label in labels if label.casefold() == requested_label.casefold()),
+        None,
+    )
+    if match is None:
+        prefix = f"{requested_label} (".casefold()
+        match = next(
+            (label for label in labels if label.casefold().startswith(prefix)),
+            None,
+        )
+    if match is None:
+        raise AssertionError(
+            f"Option {requested_label!r} was not found. Available options: {labels}"
+        )
+
+    selected = select.locator("option:checked")
+    if selected.count() and selected.inner_text().strip() == match:
+        return
+    select.select_option(label=match)
+
+
+def generate_unique_person(
+    prefix: str,
+    *,
+    email_domain: str = "example.com",
+) -> dict[str, str]:
+    """Generate unique identity fields for QA test records."""
+    token = uuid4().hex[:10]
+    letters_only = "".join(
+        chr(ord("A") + (int(ch, 16) % 26)) for ch in token[:6]
+    )
+    first_name = f"{prefix}{letters_only}"
+    last_name = f"QA{token[6:].upper()}"
+    return {
+        "token": token,
+        "first_name": first_name,
+        "last_name": last_name,
+        "display_name": f"{first_name} {last_name}",
+        "email": f"qa.{prefix.lower()}.{token}@{email_domain}",
+        "mobile": f"9{int(token, 16) % 1_000_000_000:09d}",
+    }
+
+
+def take_screenshot(page: Page, name: str) -> str:
+    """Save a full-page screenshot to test-results/screenshots/ and return its path."""
     os.makedirs("test-results/screenshots", exist_ok=True)
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    page.screenshot(
-        path=f"test-results/screenshots/{name}_{timestamp}.png",
-        full_page=True,
-    )
+    path = f"test-results/screenshots/{name}_{timestamp}.png"
+    page.screenshot(path=path, full_page=True)
+    return path
