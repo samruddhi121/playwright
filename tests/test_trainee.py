@@ -1,366 +1,137 @@
-from datetime import datetime
-from playwright.sync_api import Page, expect
-from utils.test_data import BASE_URL, USERS
-import os
-import re
 from pathlib import Path
-from openpyxl import load_workbook
-import random
-import string
-import uuid
-from datetime import date, timedelta
+from uuid import uuid4
 
+import pytest
+from playwright.sync_api import Page
+
+from pages.dashboard_page import DashboardPage
+from pages.login_page import LoginPage
 from pages.trainee_page import TraineePage
+from utils.helper import generate_unique_person
+from utils.test_data import USERS
+from utils.trainee_excel import build_bulk_trainees, prepare_trainee_excel
 
 
-def _unique_name_suffix() -> str:
-    return datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-
-
+@pytest.mark.trainee
+@pytest.mark.qa_mutation
+@pytest.mark.admin_required
 def test_add_trainee_type_1(
-    page: Page,
-    trainee_page
+    logged_in_page: Page,
+    trainee_page: TraineePage,
 ) -> None:
+    """Register a trainee via an available joining code."""
+    person = generate_unique_person("Joining", email_domain="yopmail.com")
 
-    run_id = _unique_name_suffix()
-    first_name = f"Joining{''.join(random.choices(string.ascii_letters, k=8))}"
-    last_name = "Code"
-    display_name = f"Joining Code QA {run_id}"
-
-    email = f"type1qa.{uuid.uuid4().hex[:8]}@yopmail.com"
-    mobile = "9" + str(random.randint(100000000, 999999999))
-
-    trainee_page.login()
-
-    # Open Joining Code and add trainee
     trainee_page.click_add_trainee()
-
-    # Fill Type 1 trainee
     trainee_page.complete_type_1_trainee(
         title="Miss",
-        first_name=first_name,
-        last_name=last_name,
-        display_name=display_name,
+        first_name=person["first_name"],
+        last_name=person["last_name"],
+        display_name=person["display_name"],
         gender="Female",
         weight="67",
         height="145",
         specialization="Cricket-Right Hand Batsman & Wicketkeeper",
-        email=email,
-        mobile=mobile
+        email=person["email"],
+        mobile=person["mobile"],
     )
 
-    trainee_page.expect_trainee_saved(first_name)
+    trainee_page.expect_trainee_saved(person["first_name"])
 
 
+@pytest.mark.trainee
+@pytest.mark.qa_mutation
+@pytest.mark.admin_required
 def test_add_trainee_from_trainee_list(
-    page: Page,
-    trainee_page
+    logged_in_page: Page,
+    trainee_page: TraineePage,
 ) -> None:
+    """Register a trainee directly from the Trainee List Add button."""
+    person = generate_unique_person("List", email_domain="yopmail.com")
 
-    run_id = _unique_name_suffix()
-    first_name = f"Trainee{''.join(random.choices(string.ascii_letters, k=8))}"
-    last_name = "List"
-    display_name = f"Trainee List QA {run_id}"
-
-    email = f"listqa.{uuid.uuid4().hex[:8]}@yopmail.com"
-    mobile = "9" + str(random.randint(100000000, 999999999))
-
-    trainee_page.login()
-
-    # Open Add Trainee from Trainee List
     trainee_page.click_add_trainee_from_trainee_list()
-
-    # Fill Type 1 trainee form
     trainee_page.complete_type_1_trainee(
         title="Miss",
-        first_name=first_name,
-        last_name=last_name,
-        display_name=display_name,
+        first_name=person["first_name"],
+        last_name=person["last_name"],
+        display_name=person["display_name"],
         gender="Female",
         weight="80",
         height="180",
         specialization="Cricket-Right Hand Leg Spinner",
-        email=email,
-        mobile=mobile
+        email=person["email"],
+        mobile=person["mobile"],
     )
 
-    trainee_page.expect_trainee_saved(first_name)
+    trainee_page.expect_trainee_saved(person["first_name"])
 
 
-def test_add_trainee_type_3_bulk_upload(page: Page, pytestconfig):
-        number_of_trainees = int(pytestconfig.getoption("--trainee-count"))
-        trainee_page = TraineePage(page)
-        trainee_page.login()
-        page.goto(f"{BASE_URL}dbtmtraineedetails/list", wait_until="networkidle")
-        expect(page.locator("table")).to_be_visible(timeout=15000)
-        trainee_page.open_upload_trainee()
-
-        download_template_button = page.locator(
-            "#TraineeContentId"
-        ).get_by_role(
-            "button",
-            name=re.compile(r"Download Template", re.IGNORECASE),
-        )
-        download_template_button.click()
-        page.locator("#DownloadTemplateContentId").wait_for(
-            state="visible",
-            timeout=15000,
-        )
-
-        page.get_by_role(
-            "textbox",
-            name="Enter number of trainees"
-        ).first.click()
-
-        page.get_by_role(
-        "textbox",
-        name="Enter number of trainees"
-    ).fill(str(number_of_trainees))
-
-        trainer_dropdown = page.locator(
-    "#select2-GeneralTrainerMasterId-container"
-)
-
-        expect(trainer_dropdown).to_be_visible(timeout=10000)
-
-        trainer_dropdown.click()
-
-        page.get_by_role(
-            "treeitem",
-            name="Tia Agrawal (Self)",
-            exact=True
-        ).click()
-
-        with page.expect_download(timeout=60000) as download_info:
-
-            page.locator(
-                "#DownloadTemplateContentId"
-            ).get_by_role(
-                "button",
-                name=re.compile(r"Download Template", re.IGNORECASE),
-            ).first.click()
-
-        download = download_info.value
-
-        downloaded_path = download.path()
-
-        template_path = str(
-            Path(downloaded_path).with_suffix(".xlsx")
-        )
-
-        os.rename(
-            downloaded_path,
-            template_path
-        )
-
-        workbook = load_workbook(template_path)
-        sheet = workbook.active
-        run_id = ''.join(random.choices(string.ascii_letters, k=6))
-        search_keyword = f"BulkQA{run_id}"
-
-        trainees = []
-
-        for i in range(number_of_trainees):
-
-            first_name = f"{search_keyword}Trainee"
-            last_name = ''.join(random.choices(string.ascii_letters, k=7))
-
-            display_name = f"{first_name} {last_name}"
-
-            email = f"{search_keyword.lower()}.{uuid.uuid4().hex[:8]}@yopmail.com"
-
-            mobile = "9" + str(random.randint(100000000, 999999999))
-
-            gender = "Male" if i % 2 == 0 else "Female"
-            title = "Mr" if gender == "Male" else "Miss"
-
-            dob = (date(2005, 1, 1) + timedelta(days=random.randint(0, 1200))).strftime("%Y-%m-%d")
-
-            height = random.randint(155, 185)
-            weight = random.randint(50, 80)
-
-            trainees.append(
-                (
-                    title,
-                    first_name,
-                    last_name,
-                    display_name,
-                    email,
-                    mobile,
-                    gender,
-                    dob,
-                    height,
-                    weight
-                )
-            )
-
-        for i, trainee in enumerate(trainees, start=1):
-            row = i + 1
-
-            title, first_name, last_name, display_name, email, mobile, gender, dob, height, weight = trainee
-
-            sheet[f"B{row}"] = title
-            sheet[f"C{row}"] = first_name
-            sheet[f"E{row}"] = last_name
-            sheet[f"F{row}"] = display_name
-            sheet[f"G{row}"] = email
-            sheet[f"H{row}"] = "+91"
-            sheet[f"I{row}"] = mobile
-            sheet[f"J{row}"] = gender
-            sheet[f"K{row}"] = dob
-            sheet[f"L{row}"] = height
-            sheet[f"M{row}"] = weight
-            sheet[f"N{row}"] = "Cricket-Right Hand Leg Spinner"
-            sheet[f"P{row}"] = "tia batch"
-
-        workbook.save(template_path)
-
-        page.locator(
-            "#TraineeFile"
-        ).set_input_files(
-            template_path
-        )
-
-        page.get_by_role(
-            "button",
-            name=" Upload File"
-        ).click()
-
-        page.wait_for_timeout(3000)
-        # Search uploaded trainees
-        page.locator("#DataTables_SearchById").click()
-
-        page.locator(
-            "#DataTables_SearchById"
-        ).fill(search_keyword)
-
-        page.locator("#DataTables_SearchButton").click()
-
-        page.wait_for_timeout(2000)
-        # Screenshot after searching uploaded trainees
-        report_folder = Path("reports")
-        report_folder.mkdir(exist_ok=True)
-
-        screenshot_path = report_folder / "trainee_list_after_search.png"
-
-        page.screenshot(
-            path=str(screenshot_path),
-            full_page=True
-        )
-        # ==========================================
-        # BULK TRAINEE UPLOAD REPORT
-        # ==========================================
-
-        report_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        report_file_time = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-
-        report_folder = Path("reports")
-        report_folder.mkdir(exist_ok=True)
-
-        report_path = report_folder / f"bulk_upload_report_{report_file_time}.html"
-
-
-        results = []
-
-        for trainee in trainees:
-
-            display_name = trainee[3]
-
-            if page.get_by_text(display_name, exact=False).count() > 0:
-                status = "PASS"
-                result_text = "ADDED"
-            else:
-                status = "FAIL"
-                result_text = "NOT FOUND"
-
-            results.append(
-                {
-                    "name": display_name,
-                    "status": status,
-                    "result": result_text
-                }
-            )
-
-
-        found_count = sum(
-            1 for result in results
-            if result["status"] == "PASS"
-        )
-
-        failed_count = len(results) - found_count
-
-        overall_status = "PASS" if failed_count == 0 else "FAIL"
-
-        rows = ""
-
-        for result in results:
-            status_class = "badge-pass" if result["status"] == "PASS" else "badge-fail"
-            rows += f"""
-                    <tr>
-                        <td>{result["name"]}</td>
-                        <td>{result["result"]}</td>
-                        <td><span class="badge {status_class}">{result["status"]}</span></td>
-                    </tr>
-            """
-def test_add_trainee_type_4_free_registration(
-    page: Page,
-    trainee_page
+@pytest.mark.trainee
+@pytest.mark.qa_mutation
+@pytest.mark.admin_required
+def test_add_trainee_type_3_bulk_upload(
+    logged_in_page: Page,
+    dashboard_page: DashboardPage,
+    trainee_page: TraineePage,
+    pytestconfig,
+    tmp_path: Path,
 ) -> None:
-
-    run_id = ''.join(
-        random.choices(
-            string.ascii_letters,
-            k=6
-        )
+    """Download bulk template, populate trainees, upload, and verify each appears."""
+    number_of_trainees = int(pytestconfig.getoption("--trainee-count"))
+    search_keyword = f"BulkQA{uuid4().hex[:6].upper()}"
+    trainees = build_bulk_trainees(
+        number_of_trainees,
+        search_prefix=search_keyword,
     )
 
-    first_name = f"FreeReg{run_id}"
-    last_name = ''.join(
-        random.choices(
-            string.ascii_letters,
-            k=7
-        )
+    dashboard_page.navigate_to_trainee_details()
+    trainee_page.open_upload_trainee()
+    template_path = trainee_page.download_upload_template(
+        number_of_trainees,
+        save_to=tmp_path / "trainee_template.xlsx",
     )
-
-    display_name = f"{first_name} {last_name}"
-
-    email = f"freereg.{uuid.uuid4().hex[:8]}@yopmail.com"
-
-    mobile = "9" + str(
-        random.randint(
-            100000000,
-            999999999
-        )
+    upload_path = prepare_trainee_excel(
+        template_path,
+        str(tmp_path / "trainee_upload.xlsx"),
+        trainees=trainees,
     )
+    trainee_page.upload_trainee_excel(upload_path)
 
-    # Login
-    trainee_page.login()
+    trainee_page.expect_trainee_saved(search_keyword)
+    for trainee in trainees:
+        trainee_page.expect_trainee_exists(trainee["first_name"])
 
-    # Get joining code automatically
+
+@pytest.mark.trainee
+@pytest.mark.qa_mutation
+@pytest.mark.admin_required
+def test_add_trainee_type_4_free_registration(
+    logged_in_page: Page,
+    dashboard_page: DashboardPage,
+    login_page: LoginPage,
+    trainee_page: TraineePage,
+) -> None:
+    """Capture an available joining code, register publicly, and verify login."""
+    person = generate_unique_person("FreeReg", email_domain="yopmail.com")
+    password = f"Qa!{uuid4().hex[:10]}"
+
     trainee_page.open_joining_code_list()
-
     joining_code = trainee_page.get_first_joining_code()
+    dashboard_page.logout(USERS["admin"]["display_name"])
 
-    # Logout
-    trainee_page.logout()
-
-    # Open Free Registration
     trainee_page.open_free_registration()
-
-    # Enter captured joining code
-    trainee_page.enter_joining_code(
-        joining_code
-    )
-
-    # Complete registration
+    trainee_page.enter_joining_code(joining_code)
     trainee_page.complete_free_registration(
         title="Miss",
-        first_name=first_name,
-        last_name=last_name,
-        display_name=display_name,
+        first_name=person["first_name"],
+        last_name=person["last_name"],
+        display_name=person["display_name"],
         gender="Female",
-        email=email,
-        mobile=mobile
+        email=person["email"],
+        mobile=person["mobile"],
+        password=password,
     )
 
-       
+    login_page.expect_login_page_visible()
+    login_page.login(person["email"], password, remember_me=False)
+    dashboard_page.expect_dashboard_visible()

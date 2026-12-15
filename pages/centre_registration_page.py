@@ -1,15 +1,17 @@
+from __future__ import annotations
+
 import re
 from uuid import uuid4
 
 from playwright.sync_api import Page, expect
 
-from utils.helper import accept_terms_dialog, wait_for_page_load
-from utils.test_data import BASE_URL
+from pages.base_page import BasePage
+from utils.helper import accept_terms_dialog, select_native_option_case_insensitive
 
 
-class CentreRegistrationPage:
+class CentreRegistrationPage(BasePage):
     def __init__(self, page: Page) -> None:
-        self.page = page
+        super().__init__(page)
 
     @property
     def device_serial_input(self):
@@ -89,22 +91,19 @@ class CentreRegistrationPage:
             expect(field).to_be_visible(timeout=10000)
 
     def open_public_registration(self) -> None:
-        self.page.goto(BASE_URL)
+        self.goto_path("")
         self.page.get_by_role(
             "link",
             name=re.compile(r"Free Register", re.IGNORECASE),
         ).click()
-        self.page.get_by_role(
-            "tab",
-            name="Device/Centre Registration",
-        ).click()
+        self.page.get_by_role("tab", name="Device/Centre Registration").click()
         expect(self.device_serial_input).to_be_visible(timeout=15000)
         expect(self.join_button).to_be_visible()
 
     def join_with_device_code(self, device_code: str) -> None:
         self.device_serial_input.fill(device_code)
         self.join_button.click()
-        wait_for_page_load(self.page)
+        self.wait_for_network_idle()
 
     def expect_public_registration_form_visible(self) -> None:
         for field in (
@@ -126,9 +125,43 @@ class CentreRegistrationPage:
             expect(field).to_be_visible(timeout=10000)
 
     def fill_location(self, country: str, region: str, city: str) -> None:
-        self.page.get_by_label("Country").select_option(label=country)
-        self.page.get_by_label("Region").select_option(label=region)
-        self.page.get_by_label("City").select_option(label=city)
+        country_select = self.page.get_by_label("Country", exact=True)
+        region_select = self.page.get_by_label("Region", exact=True)
+        city_select = self.page.get_by_label("City", exact=True)
+
+        select_native_option_case_insensitive(country_select, country)
+        expect(
+            region_select.locator("option").filter(has_text=region)
+        ).to_have_count(1, timeout=15000)
+        select_native_option_case_insensitive(region_select, region)
+        expect(
+            city_select.locator("option").filter(has_text=city)
+        ).to_have_count(1, timeout=15000)
+        select_native_option_case_insensitive(city_select, city)
+
+    def _fill_common_registration_fields(
+        self,
+        *,
+        centre_name: str,
+        owner_email: str,
+        run_id: str,
+        country: str,
+        region: str,
+        city: str,
+    ) -> None:
+        expect(self.centre_name_input).to_be_visible(timeout=15000)
+        self.centre_name_input.fill(centre_name)
+        self.page.get_by_label("Title").select_option(label="Mrs")
+        self.first_name_input.fill("QA")
+        self.last_name_input.fill(f"Owner{run_id}")
+        self.page.get_by_label("Gender").select_option(label="Female")
+        self.email_input.fill(owner_email)
+        self.page.get_by_label("Calling Code").select_option(label="+91")
+        self.mobile_input.fill(f"9{int(run_id, 16) % 1_000_000_000:09d}")
+        self.address_input.fill("QA Centre Registration")
+        self.page.get_by_role("textbox", name="Address2").fill("Test Address")
+        self.fill_location(country, region, city)
+        self.pin_code_input.fill("440015")
 
     def complete_public_registration(
         self,
@@ -144,19 +177,14 @@ class CentreRegistrationPage:
         password = f"Qa!{uuid4().hex}"
 
         self.join_with_device_code(device_code)
-        expect(self.centre_name_input).to_be_visible(timeout=15000)
-        self.centre_name_input.fill(centre_name)
-        self.page.get_by_label("Title").select_option(label="Mrs")
-        self.first_name_input.fill("QA")
-        self.last_name_input.fill(f"Owner{run_id}")
-        self.page.get_by_label("Gender").select_option(label="Female")
-        self.email_input.fill(email)
-        self.page.get_by_label("Calling Code").select_option(label="+91")
-        self.mobile_input.fill(f"9{int(run_id, 16) % 1_000_000_000:09d}")
-        self.address_input.fill("QA Centre Registration")
-        self.page.get_by_role("textbox", name="Address2").fill("Test Address")
-        self.fill_location(country, region, city)
-        self.pin_code_input.fill("440015")
+        self._fill_common_registration_fields(
+            centre_name=centre_name,
+            owner_email=email,
+            run_id=run_id,
+            country=country,
+            region=region,
+            city=city,
+        )
         self.page.get_by_role("textbox", name="Password *", exact=True).fill(password)
         self.page.get_by_role("textbox", name="Confirm Password *").fill(password)
         accept_terms_dialog(self.page)
@@ -164,8 +192,7 @@ class CentreRegistrationPage:
             "button",
             name=re.compile(r"Register", re.IGNORECASE),
         ).click()
-        wait_for_page_load(self.page)
-
+        self.wait_for_network_idle()
         return centre_name, email, password
 
     def complete_admin_registration(
@@ -175,23 +202,23 @@ class CentreRegistrationPage:
         country: str,
         region: str,
         city: str,
+        centre_name: str | None = None,
+        owner_email: str | None = None,
     ) -> str:
         run_id = uuid4().hex[:12]
-        centre_name = f"QA Admin Centre {run_id}"
+        centre_name = centre_name or f"QA Admin Centre {run_id}"
+        owner_email = owner_email or f"qa.admin.centre.{run_id}@example.com"
+
         self.device_serial_input.fill(device_code)
-        self.centre_name_input.fill(centre_name)
-        self.page.get_by_label("Title").select_option(label="Mrs")
-        self.first_name_input.fill("QA")
-        self.last_name_input.fill(f"Owner{run_id}")
-        self.page.get_by_label("Gender").select_option(label="Female")
-        self.email_input.fill(f"qa.admin.centre.{run_id}@example.com")
-        self.page.get_by_label("Calling Code").select_option(label="+91")
-        self.mobile_input.fill(f"9{int(run_id, 16) % 1_000_000_000:09d}")
-        self.address_input.fill("QA Centre Registration")
-        self.page.get_by_role("textbox", name="Address2").fill("Test Address")
-        self.fill_location(country, region, city)
-        self.pin_code_input.fill("440015")
+        self._fill_common_registration_fields(
+            centre_name=centre_name,
+            owner_email=owner_email,
+            run_id=run_id,
+            country=country,
+            region=region,
+            city=city,
+        )
         accept_terms_dialog(self.page)
-        self.page.get_by_role("button", name="Save & Close").click()
-        wait_for_page_load(self.page)
+        self.click_save_and_close()
+        self.wait_for_network_idle()
         return centre_name

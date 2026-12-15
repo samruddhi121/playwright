@@ -1,7 +1,11 @@
 __pycache__/
 *.pyc
 .pytest_cache/
+.env
 reports/
+/test-results/
 scratch/
+temp/
+*.log
 /performance-tests/jmeter/jmeter.local.properties
 /performance-tests/jmeter/jmeter.accounts.csv

@@ -20,10 +20,13 @@ Set-Location -LiteralPath $projectRoot
 
 $propertiesFile = "performance-tests\jmeter\jmeter.local.properties"
 $accountsRelativePath = "performance-tests\jmeter\jmeter.accounts.csv"
-$testPlan = if ($Scenario -eq "trainer") {
-    "performance-tests\jmeter\qa-trainer-list.jmx"
-} else {
-    "performance-tests\jmeter\qa-trainee-list.jmx"
+switch ($Scenario) {
+    "trainer" {
+        $testPlan = "performance-tests\jmeter\qa-trainer-list.jmx"
+    }
+    default {
+        $testPlan = "performance-tests\jmeter\qa-trainee-list.jmx"
+    }
 }
 
 if (-not (Test-Path -LiteralPath $propertiesFile -PathType Leaf)) {
@@ -109,15 +112,17 @@ $jmeterArgs = @(
     "-q", $propertiesFile,
     "-n",
     "-t", $testPlan,
-    "-JaccountsFile=$accountsFile",
-    "-Jthreads=$Threads",
-    "-JrampSeconds=$RampSeconds",
-    "-JdurationSeconds=$DurationSeconds",
     "-l", $jtlFile,
     "-e",
     "-o", $dashboardFolder
 )
 
+$jmeterArgs += @(
+    "-JaccountsFile=$accountsFile",
+    "-Jthreads=$Threads",
+    "-JrampSeconds=$RampSeconds",
+    "-JdurationSeconds=$DurationSeconds"
+)
 Write-Host "Starting the $Scenario scenario with $Threads virtual user(s) for $DurationSeconds seconds."
 Write-Host "Run ID: $runId"
 & $jmeterPath @jmeterArgs
